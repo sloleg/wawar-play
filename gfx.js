@@ -68,7 +68,7 @@ export function finish(r,{mobile,sun,cool,warm}){
   }else c=mix(c,a.rgb,.9*exp(-max(dir.y,0.)*13.));
   gl_FragColor=vec4(c,1.);
  }`,{tMap:u(null),tDepth:u(null),tAO:u(null),invProj:u(null),camWorld:u(null),eye:u(new T.Vector3),sun:u(sun),cool:u(cool),warm:u(warm),ir:u(0),useAO:u(1)});
- const last=pass(common+`uniform sampler2D tMap,tBloom;uniform mat4 camWorld;uniform vec3 sun,warm;uniform float ir,time,exposure;uniform vec2 res;
+ const last=pass(common+`uniform sampler2D tMap,tBloom;uniform mat4 camWorld;uniform vec3 sun,warm;uniform float ir,time,exposure,vivid;uniform vec3 shade,light;uniform vec2 res;
  vec3 film(vec3 v){
   v=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v;
   v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081);
@@ -86,17 +86,18 @@ export function finish(r,{mobile,sun,cool,warm}){
   c+=warm*pow(glow,9.)*.055;
   c=film(c*exposure);
   float l=dot(c,vec3(.2126,.7152,.0722));
-  c=mix(vec3(l),c,1.07);
-  c*=mix(vec3(.965,1.,1.035),vec3(1.028,1.004,.965),smoothstep(.08,.75,l));
+  c=mix(vec3(l),c,vivid);
+  c*=mix(shade,light,smoothstep(.08,.75,l));
   vec2 q=vUv-.5;c*=1.-dot(q,q)*.27;
   c=mix(12.92*c,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
   c+=(fract(sin(dot(gl_FragCoord.xy+time,vec2(12.9898,78.233)))*43758.5453)-.5)/180.;
   gl_FragColor=vec4(c,1.);
- }`,{tMap:u(null),tDepth:u(null),tBloom:u(null),invProj:u(null),camWorld:u(null),sun:u(sun),warm:u(warm),ir:u(0),time:u(0),exposure:u(1.28),res:u(new T.Vector2)});
+ }`,{tMap:u(null),tDepth:u(null),tBloom:u(null),invProj:u(null),camWorld:u(null),sun:u(sun),warm:u(warm),ir:u(0),time:u(0),exposure:u(1.28),vivid:u(1.07),shade:u(new T.Vector3(.965,1,1.035)),light:u(new T.Vector3(1.028,1.004,.965)),res:u(new T.Vector2)});
  veil.sun.value=sun;veil.cool.value=cool;veil.warm.value=warm;
  let main,clear,aoA,aoB,chain=[],ups=[],W=0,H=0;
  function draw(mat,out){mesh.material=mat;r.setRenderTarget(out);r.render(stage,cam)}
  return {
+  grade:last.uniforms,
   resize(w,h){
    if(w===W&&h===H)return;W=w;H=h;
    for(const t of [main,clear,aoA,aoB,...chain,...ups])t?.dispose();

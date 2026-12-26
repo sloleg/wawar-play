@@ -1,13 +1,13 @@
 import {Group} from '../three.js'
 import {navigator3D} from '../path3.js'
-import {landscape} from '../world.js'
-import {forts, vec} from './rules.js'
+import {landscape, road} from '../world.js'
+import {campBoxes, forts, platoon, vec} from './rules.js'
 
 // Every map returns the same description: root, nav, barriers, forts, surface,
 // crowns, half (metres from the centre to the edge of the tactical map).
 export const maps = {
-  farm: {title: 'Ферма', sector: 'D4', note: '84 м между базами', load: farm},
-  island: {title: 'Остров Сосновка', sector: 'B7', note: '250 м между базами', load: island}
+  farm: {title: 'Ферма', sector: 'D4', size: 4, note: '4 × 4 · 84 м между базами', load: farm},
+  island: {title: 'Остров Сосновка', sector: 'B7', size: 7, note: '7 × 7 · 250 м между базами', load: island}
 }
 
 // Both maps stay at the scene origin. Vegetation changes instance buffers and
@@ -24,9 +24,14 @@ function freezeScenery(root) {
 
 async function farm(gpu) {
   const root = new Group()
-  const world = await landscape(root, gpu, forts)
+  const world = await landscape(root, gpu, forts, forts.flatMap(f => campBoxes(f)))
   freezeScenery(root)
-  return Object.assign(world, {root, forts, half: 50, plants: root.userData.flora})
+  // What a boot comes down on.
+  const footing = (x, z) => Math.abs(x - road(z)) < 3.4 ? 'concrete' : 'grass'
+  return Object.assign(world, {root, forts, footing, 
+    // Where bots go: along the road, round by the western or by the eastern yards. The way round
+    // is open more often, so the strongholds here are stronger and a battle still lasts 15 minutes.
+    flanks: [3, -24, 3, 30], fortHealth: 9800, half: 50, plants: root.userData.flora})
 }
 
 export async function island() {
@@ -35,6 +40,7 @@ export async function island() {
   freezeScenery(kit.root)
   const bases = kit.barriers.filter(b => b.kind === 'fort')
   bases.forEach((b, base) => Object.assign(b, {base, turn: b.a}))
+  kit.barriers.push(...bases.flatMap(b => campBoxes(b, kit.land?.ground)))
   const nav = navigator3D([...kit.barriers, ...plan.shoreline()], {limit: 122, half: 203, open: plan.dry, reach: 40, land: kit.land})
   const [sx, sz] = plan.toWorld(...plan.spawns[0])
   function surface(p) {
@@ -52,12 +58,14 @@ export async function island() {
     }
     return material
   }
+  const footing = (x, z) => plan.onPier(plan.toPlan(x, z), 0) ? 'wood' : plan.road(plan.toPlan(x, z)) < 0 ? 'concrete' : 'grass'
   const focus = vec()
   return {
-    root: kit.root, nav, surface, barriers: kit.barriers, forts: bases, crowns: [],
+    root: kit.root, nav, surface, footing, squad: platoon, barriers: kit.barriers, forts: bases, crowns: [],
     start: {x: sx, z: sz}, lanes: plan.lanes, rally: plan.rally, cruise: kit.land ? 24 : 19,
     // The plan is stored turned by 180 degrees: its north looks along +z.
-    half: 125, flip: true, far: 330, follow: true, focus,
+    // With a way through the panel yard more drones get through: a stronger hull keeps the 15 minutes.
+    fortHealth: 6600, half: 125, flip: true, far: 330, follow: true, focus,
     plants: camera => kit.update(camera, focus, performance.now() / 1000),
     paint(pen) {
       const s = plan.SCALE

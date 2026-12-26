@@ -5,6 +5,7 @@ import {apc,truck} from './motor3.js';
 import {bags,crate,radio} from './props3.js';
 import {navigator3D} from './path3.js';
 import {district} from './district.js';
+import {glossAll} from './gloss.js';
 import {populate} from './woods3.js';
 import {loadFlora,plant as grow} from './flora.js';
 export const road=z=>3.4+3.3*Math.sin(z*.054);
@@ -19,7 +20,7 @@ function board(n=512){
 function imageTex(canvas){
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;tex.wrapS=tex.wrapT=T.RepeatWrapping;return tex
 }
-export async function landscape(scene,gpu,forts=[]){
+export async function landscape(scene,gpu,forts=[],camp=[]){
  const names='brick face plaster wood tin tile slate dirt panel gate mud path road leaves litter'.split(' ');
  const images={};
  await Promise.all([...names,...(gpu?[]:['foliage']),...(gpu?names.map(n=>n+'-nor'):[])].map(async name=>{
@@ -196,7 +197,7 @@ export async function landscape(scene,gpu,forts=[]){
  burnt.visible=false;
  burnt.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.multiplyScalar(.34)}});
  const lost=place(apc('wreck'),wreck.x,wreck.z,.41,3.2,7.75,2.5,true,'metal');
- const van=place(truck(),6.75,35,-.11,2.85,7.9,3.4,true,'metal');
+ const van=place(truck(),6.75,forts.length?32.6:35,-.11,2.85,7.9,3.4,true,'metal');
  const supply=place(truck(),19,-20.3,1.45,2.85,7.9,3.4,true,'metal');
  place(radio(),post.x,post.z,0,1.6,.82,1.3,true,'metal');
  for(let [x,z,a,n] of [[-.35,15.4,0,5],[-3.4,16.9,1.38,3],[-1.85,34.8,-.25,4.2],[1,24.7,-.29,3.6],[-6.3,-17,.25,4.5],[6.4,-12,1.64,4]]){
@@ -261,6 +262,7 @@ export async function landscape(scene,gpu,forts=[]){
    if(z===19)x=-1.98;
    if(z===-29)x=-5.4;
    if(z===35)x=10.4;
+   if(z===-45&&forts.length)x=-5.7;
    obstacle(x,z,.35,.35,0,7.5,'wood');poles.push(v(x,7,z));
    rod(v(x,0,z),v(x,7.5,z),.14,.095,0x5c5144,8);box(x,6.95,z,2.55,.13,.14,0x56493a);
    for(let k of [-1,0,1])rod(v(x+k,6.95,z),v(x+k,7.22,z),.066,.052,0x252926);
@@ -315,7 +317,10 @@ export async function landscape(scene,gpu,forts=[]){
    const dx=x-b.x,dz=z-b.z,c=Math.cos(b.a),s=Math.sin(b.a);
    return Math.abs(dx*c-dz*s)<b.w*.6+.56&&Math.abs(dx*s+dz*c)<b.d*.6+.56
  });
+ // Nothing grows through the nets over the forts.
+ const netted=(x,z)=>forts.some(f=>Math.abs(x-f.x)<6.3&&Math.abs(z-f.z)<5.1);
  function tree(x,z,h,type){
+  if(netted(x,z))return;
   trees.push({x,z,h,type});
   if(h>4)obstacle(x,z,.46,.46,0,h*.8,'wood');
   const a=h/4;patch(x,z,a,a*1.1,leaves,.1,.39);shadeList.push([x,z,a*.8,a*.81,0])
@@ -420,23 +425,25 @@ export async function landscape(scene,gpu,forts=[]){
  const farNormal=gpu?relief('path').clone():null;
  farNormal?.repeat.copy(farTex.repeat);
  scene.add(new T.Mesh(far,new T.MeshStandardMaterial({normalMap:farNormal,roughness:.97,map:farTex,color:0x697771,side:T.DoubleSide})));
- // A single unshadowed mesh of uneven crowns follows the distant terrain.
- const ridge=[],colors=[];
- for(let i=0;i<480;i++){
-  const a=i*ang/480,r=94+7*Math.sin(13*a),x=r*Math.cos(a),z=r*Math.sin(a);
-  const y=hill(x,z)-.85;
-  const h=5+1.1*Math.sin(i*4.3)+1.5*Math.cos(i*.38),w=2.7+.8*Math.sin(i*7.9);
-  const c=new T.Color(i%3?0x293b35:0x3e4940);
-  for(const [dx,dy] of [[-w,0],[0,h],[w,0]]){
-   ridge.push(x-dx*Math.sin(a),y+dy,z+dx*Math.cos(a));
-   const shade=dy?1:.48;colors.push(c.r*shade,c.g*shade,c.b*shade)
-  }
- }
- const belt=new T.BufferGeometry();
- belt.setAttribute('position',new T.Float32BufferAttribute(ridge,3));
- belt.setAttribute('color',new T.Float32BufferAttribute(colors,3));
- belt.computeVertexNormals();
- scene.add(new T.Mesh(belt,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));
+ // The forest on the horizon: three rows of painted crowns, the further ones paler and higher.
+ {const W=2048,H=256,c=document.createElement('canvas');c.width=W;c.height=H;const f=c.getContext('2d');
+  let treeSeed=9071;const rnd=()=>((treeSeed=Math.imul(treeSeed,1664525)+1013904223>>>0)/4294967296);
+  const wrap=(x,r,draw)=>{for(const k of [0,x<r?W:x>W-r?-W:0].slice(0,x<r||x>W-r?2:1)){f.save();f.translate(x+k,0);draw();f.restore()}};
+  function spruce(x,h,w,tone){wrap(x,w,()=>{f.fillStyle='#3a332b';f.fillRect(-1.5,H-h*.2,3,h*.2);
+   for(let k=0,n=Math.round(h/7);k<n;k++){const t=k/n,y=H-h+t*h*.93,r=w*(.05+.95*t)*(.78+rnd()*.44);f.fillStyle=tone[k%3];f.beginPath();f.moveTo(-r,y+h/n*1.9);f.lineTo(-r*.35,y+h/n*.7);f.lineTo(0,y-h/n*.5);f.lineTo(r*.4,y+h/n*.6);f.lineTo(r*(.85+rnd()*.3),y+h/n*1.8);f.fill()}})}
+  function round(x,h,w,tone){wrap(x,w*1.4,()=>{f.fillStyle='#57534a';f.fillRect(-1.3,H-h*.6,2.6,h*.6);
+   for(let k=0;k<70;k++){const a=rnd()*7,d=Math.sqrt(rnd()),y=H-h*.62+Math.sin(a)*d*h*.38,r=w*(.1+.13*rnd());f.fillStyle=tone[y<H-h*.7?0:k%2+1];f.beginPath();f.ellipse(Math.cos(a)*d*w*(1-.3*(y<H-h*.8)),y,r,r*.8,rnd(),0,7);f.fill()}})}
+  const firs=[['#33443a','#2a3a32','#3b4c3f'],['#3a4a3b','#2f3f34','#435342']],leafy=[['#7a7140','#5a5836','#48492f'],['#6d6f43','#535a3a','#424a33'],['#8a6f38','#665532','#4d452d']];
+  for(let i=0;i<300;i++){const x=rnd()*W,near=i/300,h=(120+rnd()*105)*(1-.32*near);if(rnd()<.62)spruce(x,h,17+rnd()*13,firs[i%2]);else round(x,h*.86,25+rnd()*17,leafy[i%3])}
+  for(let i=0;i<500;i++){f.fillStyle=i%2?'#2c3429':'#3b3d2b';const x=rnd()*W;wrap(x,20,()=>{f.beginPath();f.ellipse(0,H-6-rnd()*22,9+rnd()*13,10+rnd()*9,0,0,7);f.fill()})}
+  const map=imageTex(c);map.wrapT=T.ClampToEdgeWrapping;
+  for(const [r,high,turns,tint] of [[127,17,5,0xb4bfbd],[110,14.5,5,0xd2d6cc],[95,12,4,0xffffff]]){
+   const p=[],uv=[],n=[],index=[],N=160;
+   for(let i=0;i<=N;i++){const a=i/N*ang+r,R=r+4*Math.sin(5*a),x=R*Math.cos(a),z=R*Math.sin(a),y=hill(x,z)-.9;
+    p.push(x,y,z,x,y+high,z);uv.push(i/N*turns+r*.37,0,i/N*turns+r*.37,1);n.push(0,1,0,0,1,0);if(i<N){const k=i*2;index.push(k,k+1,k+2,k+1,k+3,k+2)}}
+   const belt=new T.BufferGeometry();belt.setAttribute('position',new T.Float32BufferAttribute(p,3));belt.setAttribute('uv',new T.Float32BufferAttribute(uv,2));belt.setAttribute('normal',new T.Float32BufferAttribute(n,3));belt.setIndex(index);
+   scene.add(new T.Mesh(belt,new T.MeshStandardMaterial({map,color:tint,roughness:1,alphaTest:.5,side:T.DoubleSide})))
+  }}
  scene.traverse(o=>{
   const m=o.material;
   if(m?.userData?.relief)m.normalMap=relief(m.userData.relief);
@@ -444,7 +451,8 @@ export async function landscape(scene,gpu,forts=[]){
   const key=m.name.slice(6);
   m.map=diffuse(key);m.normalMap=relief(key);m.normalScale.setScalar(.65)
  });
- barriers.push(...forts);
+ if(gpu)glossAll(scene);
+ barriers.push(...forts,...camp);
  const nav=navigator3D(barriers);
  if(gpu){
   const wood=globalThis.floraData??await loadFlora(mobile);

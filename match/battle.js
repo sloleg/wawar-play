@@ -1,25 +1,33 @@
 import {facing, startFall, startJump, turn, updateJump} from '../motion.js'
 import {obstacleBox} from '../path3.js'
-import {roles, teams, guns, forts, fortHealth, netHealth, netSize, bearing, distance, vec, forward} from './rules.js'
+import {roles, pace, recovery, matchTime, squad, teams, guns, forts, fortHealth, netHealth, netSize, bearing, distance, vec, forward} from './rules.js'
 import {fire, heal, reload, placeMine, throwGrenade, updateExplosives} from './combat.js'
 import {fly, launch, updateFlight} from './flight.js'
 import {updateBot} from './ai.js'
 
+// While the player waits to return, another role may be chosen for the next life.
+export function chooseRole(game, role) {
+  if (!game.spectator || game.winner !== null || !Object.hasOwn(roles, role)) return
+  game.player.nextRole = role
+}
+
 function spawn(game, unit) {
+  unit.role = unit.nextRole ?? unit.role
+  unit.nextRole = null
   // Land at the forward point unless the enemy already holds it
   const near = unit.forward && !game.units.some(u => u.team !== unit.team && u.hp && distance(u.pos, unit.forward) < 25)
   const pos = (near ? unit.forward : unit.spawn).clone()
   const {turn} = game.bases[unit.team]
   const kit = roles[unit.role]
   Object.assign(unit, {
-    pos, floor: pos.y, yaw: turn, speed: 0, heading: turn,
-    look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, airborne: false, raised: false, held: false, steady: false, pendingShot: null,
+    pos, floor: pos.y, yaw: turn, speed: 0, drive: vec(), heading: turn,
+    look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, airborne: false, raised: false, held: false, steady: false, zoned: true, pendingShot: null,
     hp: kit.health, armor: kit.armor, weapon: kit.items[0],
     ammo: {rifle: guns.rifle.size, pistol: guns.pistol.size}, reloadAt: 0,
-    mines: 2, grenades: 3, useAt: 0, fireAt: 0, shieldUntil: game.time + 2.5,
+    mines: 2, grenades: kit.grenades ?? 0, useAt: 0, fireAt: 0, shieldUntil: game.time + 2.5,
     throwing: false, aimed: false, crouch: false, sprint: false, flight: null, launchAt: null, returnAt: 0,
     target: null, memory: null, attacker: null, stance: 'advance', route: [],
-    shotAt: -10, hurtAt: -10, healedAt: -10, spottedUntil: 0,
+    runAt: 0, shotAt: -10, hurtAt: -10, healedAt: -10, spottedUntil: 0,
     scanAt: game.time, planAt: 0, burstAt: 0, burst: 2, coverAt: 0, mineAt: 0, flank: unit.id % 2 ? 1 : -1
   })
   if (unit === game.player) game.spectator = null
@@ -27,22 +35,24 @@ function spawn(game, unit) {
 }
 
 export function createBattle(world, role, random = Math.random) {
+  const full = world.fortHealth ?? fortHealth
   const bases = (world.forts ?? forts).map(b => ({
-    team: b.base, turn: b.turn, pos: vec(b.x, 1.5 + (b.y ?? 0), b.z), hp: fortHealth, hurtAt: -10,
+    team: b.base, turn: b.turn, pos: vec(b.x, 1.5 + (b.y ?? 0), b.z), hp: full, full, hurtAt: -10,
     net: netHealth, cover: obstacleBox({...b, ...netSize, a: b.turn})
   }))
   const game = {
     bases, nav: world.nav, barriers: world.barriers, random, units: [], time: 0, winner: null,
     grenades: [], mines: [], events: [], replay: null, spectator: null,
-    north: world.flip ? Math.PI : 0, lanes: world.lanes, cruise: world.cruise ?? 8
+    north: world.flip ? Math.PI : 0, lanes: world.lanes, flanks: world.flanks, cruise: world.cruise ?? 8
   }
   const start = world.start ?? {x: 0, z: 31}
   for (const [team, base] of bases.entries()) {
     // In front of the fort, spread along its long side
     const front = forward(base.turn)
+    const middle = ((world.squad ?? squad).length - 1) / 2
     const side = forward(base.turn - Math.PI / 2).multiplyScalar(team ? -1 : 1)
-    for (const [i, key] of Object.keys(roles).entries()) {
-      const {x, z} = base.pos.clone().addScaledVector(side, [1.4, -1.5, -3.4, 3.4][i]).addScaledVector(front, i === 0 ? 5 : 4)
+    for (const [i, key] of (world.squad ?? squad).entries()) {
+      const {x, z} = base.pos.clone().addScaledVector(side, [1.4, -1.5, -3.4, 3.4, 5.3, -5.3, 0][i]).addScaledVector(front, [6.5, 5.6, 5.6, 5.6, 6.5, 6.5, 8][i])
       const point = game.nav.path(start.x, start.z, x, z).at(-1) || {x, z}
       const actor = {
         id: game.units.length, team, role: key, name: teams[team].names[i],
@@ -50,11 +60,11 @@ export function createBattle(world, role, random = Math.random) {
       }
       if (world.rally) {
         const {x: X, z: Z} = world.rally[team]
-        const dx = side.x * (i - 1.5) * 1.7, dz = side.z * (i - 1.5) * 1.7
+        const dx = side.x * (i - middle) * 1.7, dz = side.z * (i - middle) * 1.7
         const spot = game.nav.path(X, Z, X + dx, Z + dz).at(-1) || {x: X, z: Z}
         actor.forward = vec(spot.x, world.nav.ground(spot.x, spot.z), spot.z)
       }
-      if (!team && role === key) game.player = actor
+      if (!team && role === key) game.player ??= actor
       game.units.push(actor)
       spawn(game, actor)
     }
@@ -113,10 +123,20 @@ function control(game, player, input, dt) {
   const dir = forward(yaw).multiplyScalar(input.forward || 0)
     .addScaledVector(forward(yaw - Math.PI / 2), input.side || 0).clampLength(0, 1)
   if (input.jump && !player.crouch) startJump(player, player.speed, player.sprint)
-  player.sprint = !!(input.run && !aimed && dir.lengthSq())
+  // A shot breaks the run at once, and it goes on shortly after the trigger is released.
+  if (target && !player.throwing && !player.reloadAt) player.runAt = game.time + 0.25
+  player.sprint = !!(input.run && !aimed && game.time >= player.runAt && dir.lengthSq())
   player.crouch = !!input.crouch && !player.sprint
-  const speed = roles[player.role].speed * (player.sprint ? 1.46 : player.crouch ? 0.46 : aimed ? 0.54 : 1)
-  move(game, player, dir, speed * dt, dt)
+  const speed = pace(player.role, player.sprint) * (player.crouch ? 0.51 : aimed ? 0.6 : 1)
+  // Legs need a moment to pick up speed and to stop, so the body has something to lean against.
+  const drive = player.drive, want = dir.multiplyScalar(speed), change = want.clone().sub(drive)
+  const braking = want.lengthSq() < drive.lengthSq() || want.dot(drive) < 0
+  // In the air the player steers at once, or a hop onto a box would fail.
+  drive.add(player.airborne ? change : change.clampLength(0, (braking ? 36 : 28) * dt))
+  const wish = drive.length(), {x, z} = player.pos
+  move(game, player, wish ? drive.clone().divideScalar(wish) : drive, wish * dt, dt)
+  // A wall takes the speed away.
+  if (player.speed < wish * 0.98) drive.set(player.pos.x - x, 0, player.pos.z - z).divideScalar(dt)
   // Keep the torso trained on the sight between shots. Feet still follow
   // the actual displacement, including strafing and sliding along a wall.
   if (player.sprint) player.lookUntil = 0
@@ -166,6 +186,9 @@ export function advance(game, input, dt) {
       actor.ammo[actor.weapon] = guns[actor.weapon].size
       actor.reloadAt = 0
     }
+    if (actor === game.player && game.time > actor.hurtAt + recovery.after) {
+      actor.hp = Math.min(roles[actor.role].health, actor.hp + recovery.rate * dt)
+    }
     if (actor === game.player) control(game, actor, input, dt)
     else updateBot(game, actor, dt, move)
     actor.steady = actor.look != null && !actor.sprint && !actor.flight && !actor.launchAt
@@ -175,4 +198,14 @@ export function advance(game, input, dt) {
     if (game.winner !== null || game.replay) return
   }
   updateExplosives(game, dt)
+  if (game.winner === null && game.time >= matchTime) game.winner = leader(game)
+}
+
+// Time is up: the stronghold in better shape wins, then the whole net, then the kills.
+// With everything equal the battle goes on until something changes.
+export function leader(game) {
+  const [a, b] = game.bases
+  const kills = team => game.units.reduce((sum, u) => sum + (u.team === team ? u.kills : 0), 0)
+  const lead = a.hp / a.full - b.hp / b.full || a.net - b.net || kills(0) - kills(1)
+  return lead ? lead > 0 ? 0 : 1 : null
 }

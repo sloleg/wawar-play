@@ -8,6 +8,7 @@ import {apc,truck} from './motor3.js'
 import {bags,crate,radio} from './props3.js'
 import {loadFlora,plant as grow} from './flora.js'
 import * as P from './island-plan.js'
+import {glossAll} from './gloss.js'
 import {rich,loadLand,loadProps,steps,swap,dress,seaside} from './nature.js'
 const {SCALE,toWorld,toPlan}=P,PI=Math.PI,RAD=PI/180,clamp=T.MathUtils.clamp
 const WATER=-.55,VIEW0=[20,-55],SPAN=620          // the ground canvases cover this square of the plan
@@ -30,7 +31,7 @@ export async function buildIsland(renderer){
   }
   return textures.get(image)
  }
- const mats=new Map;function mat(key,color=0xffffff,o={}){const id=key+color;if(!mats.has(id))mats.set(id,new T.MeshStandardMaterial({map:tex(key),normalMap:tex(key+'-nor'),normalScale:new T.Vector2(.5,.5),color,roughness:.9,...o}));return mats.get(id)}
+ const mats=new Map;function mat(key,color=0xffffff,o={}){const id=key+color;if(!mats.has(id))mats.set(id,new T.MeshStandardMaterial({map:tex(key),normalMap:tex(key+'-nor'),normalScale:new T.Vector2(.5,.5),color,roughness:.9,...o})),mats.get(id).userData.stuff=key;return mats.get(id)}
  function boxGeo(w,h,d,x=0,y=0,z=0,size=2.4){           // texture scaled in metres
   const g=new T.BoxGeometry(w,h,d),u=g.attributes.uv,n=g.attributes.normal,p=g.attributes.position
   for(let i=0;i<u.count;i++){const a=Math.abs(n.getX(i))>.5?2:0,b=Math.abs(n.getY(i))>.5?2:1,v=[p.getX(i),p.getY(i),p.getZ(i)];u.setXY(i,v[a]/size+.5,v[b]/size+.5)}
@@ -225,6 +226,7 @@ export async function buildIsland(renderer){
  dome.renderOrder=-100;dome.frustumCulled=false
  {const lab=new T.Scene;lab.add(dome);const gen=new T.PMREMGenerator(renderer);environment=gen.fromScene(lab,0,.1,700).texture;gen.dispose()}root.add(dome)}
 
+ glossAll(root)
  root.traverse(o=>{for(const m of [].concat(o.material||[]))if(m.alphaTest>0&&!m.transparent)m.alphaToCoverage=true})
  const eye=new T.PerspectiveCamera
  return {root,land:hills,solids,barriers,shoot,environment,dome,trees,stats:{trees:trees.length,tufts:tufts.length,solids:solids.length},

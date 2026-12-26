@@ -1,5 +1,5 @@
 import {bodyPoint} from '../aim.js'
-import {bearing, distance, enemies, guns, remoteFloor, vec} from './rules.js'
+import {bearing, distance, enemies, guns, pace, vec} from './rules.js'
 import {fire, heal, placeMine, throwGrenade} from './combat.js'
 import {launch, updateFlight} from './flight.js'
 
@@ -72,19 +72,19 @@ function plan(game, bot) {
     }
   }
   const d = distance(bot.pos, goal.pos)
-  const canBreach = bot.weapon === 'rifle' || (bot.role === 'heavy' && bot.grenades > 0)
-  const siege = goal.net ? canBreach : !foe || goal.hp <= remoteFloor || bot.armor > 0
+  const canBreach = bot.weapon === 'rifle' || bot.grenades > 0
+  const siege = goal.net ? canBreach : !foe || bot.armor > 0
   if (d < 13 && siege && game.nav.firstHit(bodyPoint(bot), goal.pos)?.base === goal.team) {
     bot.stance = 'siege'
     bot.route = []
-    if (bot.role === 'heavy') throwGrenade(game, bot, goal.pos)
+    if (bot.grenades) throwGrenade(game, bot, goal.pos)
     return
   }
   if (foe) {
     const d = distance(bot.pos, foe.pos)
-    if (bot.role === 'heavy' && d >= 4 && d < 17 && bot.grenades) {
+    if (d >= 4 && d < 17 && bot.grenades) {
       const group = enemies(game, bot).filter(u => distance(u.pos, foe.pos) < 4)
-      if (group.length > 1 || d < 10) throwGrenade(game, bot, foe.pos)
+      if (group.length > 1 || bot.role === 'heavy' && d < 10) throwGrenade(game, bot, foe.pos)
     }
     if ((bot.hp < 45 && !bot.armor || bot.reloadAt) && game.time > bot.coverAt) {
       const p = cover(game, bot, foe)
@@ -112,7 +112,7 @@ function plan(game, bot) {
   if (bot.role === 'pilot' && progress > 18 && bot.droneAt <= game.time) {
     // Committed flight plan to a fixed point. No tracking of moving targets.
     const contact = enemies(game, bot).find(u => u.spottedUntil > game.time)
-    const target = !goal.net && goal.hp > remoteFloor ? goal.pos : contact?.spottedAt
+    const target = !goal.net ? goal.pos : contact?.spottedAt
     if (target) {
       launch(game, bot, bearing(bot.pos, target), target.clone())
       return
@@ -140,8 +140,10 @@ function plan(game, bot) {
   }
   if (game.lanes) return route(game, bot, d > 28 ? advanceAlong(game, bot) : goal.pos)
   // Opposite flanks for the two heavy units. Return to the road near the objective.
-  const lane = side * (bot.role === 'heavy' ? -9 : bot.role === 'assault' ? 3 : 0)
-  route(game, bot, d > 28 ? vec(lane, 0, bot.pos.z - side * 16) : goal.pos)
+  // A map with flanks: some go round by the yards, another way after each death.
+  const flank = game.flanks?.[(bot.id + bot.deaths) % game.flanks.length]
+  const lane = flank ?? side * (bot.role === 'heavy' ? -9 : bot.role === 'assault' ? 3 : 0)
+  route(game, bot, d > 28 && (bot.pos.z - goal.pos.z) * side > 16 ? vec(lane, 0, bot.pos.z - side * 16) : goal.pos)
 }
 
 function pilot(game, bot, dt) {
@@ -172,6 +174,15 @@ export function updateBot(game, bot, dt, move) {
     }
   }
   if (bot.launchAt) return
+  // Two friends on one spot part: the later one on the list steps aside.
+  const crowd = game.units.find(u => u.id < bot.id && u.team === bot.team && u.hp && distance(u.pos, bot.pos) < 0.7)
+  if (crowd) {
+    const away = bot.pos.clone().sub(crowd.pos).setY(0)
+    if (away.lengthSq() < 0.0001) away.set(Math.sin(bot.id), 0, Math.cos(bot.id))
+    away.setLength(1.2 * dt)
+    const to = game.nav.slide(bot.pos.x, bot.pos.z, away.x, away.z)
+    bot.pos.set(to.x, game.nav.ground(to.x, to.z), to.z)
+  }
   const foe = bot.target
   const siege = bot.stance === 'siege'
   const aim = siege ? game.bases[1 - bot.team].pos : foe?.hp ? bodyPoint(foe) : null
@@ -180,7 +191,7 @@ export function updateBot(game, bot, dt, move) {
     const dir = vec(p.x - bot.pos.x, 0, p.z - bot.pos.z)
     // Run between fights when there is a lot of ground to cover
     bot.sprint = !!game.lanes && !aim && !bot.crouch && bot.role !== 'heavy' && !(bot.memory?.until > game.time) && distance(p, bot.pos) > 1
-    const step = Math.min(dir.length(), (bot.sprint ? 5 : bot.crouch ? 1.65 : aim ? 2 : bot.role === 'heavy' ? 3 : 3.55) * dt)
+    const step = Math.min(dir.length(), (bot.crouch ? 1.65 : aim ? 2 : pace(bot.role, bot.sprint)) * dt)
     move(game, bot, dir.normalize(), step, dt)
     if (distance(p, bot.pos) < 0.12) bot.route.shift()
   } else {
@@ -190,9 +201,9 @@ export function updateBot(game, bot, dt, move) {
   bot.look = aim ? bearing(bot.pos, aim) : null
   if (!aim || bot.pos.distanceTo(aim) > guns[bot.weapon].range) return
   if (siege && game.bases[1-bot.team].net && bot.weapon !== 'rifle') return
-  if (game.time < bot.burstAt || bot.reloadAt || game.time < bot.fireAt) return
+  if (game.time < bot.useAt || game.time < bot.burstAt || bot.reloadAt || game.time < bot.fireAt) return
   if (!siege && game.nav.blocked(bodyPoint(bot), aim)) return
-  bot.spread = siege ? 0.025 : 0.036 + (bot.speed ? 0.01 : 0)
+  bot.spread = siege ? 0.025 : 0.025 + (bot.speed ? 0.007 : 0)
   fire(game, bot, aim)
   if (--bot.burst <= 0) {
     bot.burst = bot.weapon === 'rifle' ? 3 : 2

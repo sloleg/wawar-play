@@ -2,7 +2,19 @@ import * as T from './three.js';
 import {finish} from './gfx.js';
 // Every picture asked for, so that all of them can reach the video card before the first battle frame.
 const pictures=new Set,fetchPicture=T.TextureLoader.prototype.load;
-T.TextureLoader.prototype.load=function(...a){const t=fetchPicture.apply(this,a);pictures.add(t);return t};
+T.TextureLoader.prototype.load=function(url,done,progress,fail){const t=fetchPicture.call(this,url,done,progress,e=>{pictures.delete(t);fail?.(e)});pictures.add(t);return t};
+// Around the camera shadows come from a second, finer map; further off from the one over the whole field.
+{const from='directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]',c=T.ShaderChunk.lights_fragment_begin,at=c.indexOf(from),end=c.indexOf(': 1.0;',at)+6;
+ const far=c.slice(at,end),near=far.replaceAll('[ i ]','[ 1 ]').replaceAll('directionalLightShadow.','directionalLightShadows[ 1 ].');
+ if(at>0)T.ShaderChunk.lights_fragment_begin=c.slice(0,at)+`#if NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
+   {vec3 full=directLight.color;vec2 edge=abs(vDirectionalShadowCoord[1].xy/vDirectionalShadowCoord[1].w-.5);float blend=smoothstep(.4,.48,max(edge.x,edge.y));
+    if(blend<1.){${near}}
+    vec3 fine=directLight.color;directLight.color=full;
+    if(blend>0.){${far}}
+    directLight.color=mix(fine,directLight.color,blend);}
+  #elif UNROLLED_LOOP_INDEX == 0
+   ${far}
+  #endif`+c.slice(end)}
 const pause=()=>new Promise(done=>setTimeout(done));
 const sun=new T.Vector3(-1.18,.82,-.74).normalize();
 // The brightest part of the sky photograph lies at 67.5% of its width.
@@ -23,8 +35,14 @@ export async function makeView(canvas,scene){
  const res=Math.min(mobile?2048:4096,r.capabilities.maxTextureSize);
  key.castShadow=true;key.shadow.bias=-.00012;key.shadow.normalBias=.035;
  key.shadow.mapSize.set(res,res);key.shadow.autoUpdate=false;key.shadow.needsUpdate=true;
+ const NEAR=17,close=mobile?null:new T.DirectionalLight(0,0);
+ if(close){
+  Object.assign(close.shadow.camera,{left:-NEAR,right:NEAR,top:NEAR,bottom:-NEAR,near:1,far:220});
+  close.castShadow=true;close.shadow.bias=-.00008;close.shadow.normalBias=.018;close.shadow.mapSize.set(2048,2048);
+  close.shadow.autoUpdate=false;close.shadow.needsUpdate=true
+ }
  let shadowTime=-1e4;
- const fill=new T.HemisphereLight(0xc4d8ee,0x6d5a44,.6);scene.add(key,key.target,fill);
+ const fill=new T.HemisphereLight(0xc4d8ee,0x6d5a44,.6);scene.add(key,key.target,fill);if(close)scene.add(close,close.target);
  // Photographed sky (Poly Haven, CC0), turned so its glow sits behind the sun light.
  const map=await new T.TextureLoader().loadAsync(mobile?'sky-small.webp':'sky.webp');
  map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
@@ -46,7 +64,7 @@ export async function makeView(canvas,scene){
  scene.userData.air=new T.Scene();
  let mirror=null;
  const lighting={sun:direction,key,fill,sky:sky.material.uniforms,turn,cool:new T.Color(0xa9bccb),warm:new T.Color(0xffd9a6)};
- const post=finish(r,{mobile,...lighting});
+ const post=finish(r,{mobile,...lighting});lighting.grade=post.grade;
  const ranged=[],hot=new T.MeshBasicMaterial({color:0xffffff}),orig=new Map;
  const night=new T.Color(0x0b0e10);
  let oldThermal=false,tuned=false;
@@ -71,18 +89,19 @@ export async function makeView(canvas,scene){
   for(const root of scene.children)if(root.visible||!root.userData.mapRoot)root.traverse(collect);
  }
  // On a map larger than the shadow box the box follows the action in 4 m steps.
- const centre=new T.Vector3,axisX=new T.Vector3,axisY=new T.Vector3,up=new T.Vector3(0,1,0);
+ const centre=new T.Vector3,ahead=new T.Vector3,axisX=new T.Vector3,axisY=new T.Vector3,up=new T.Vector3(0,1,0);
  // Whole texels only, so shadow edges do not crawl when the box moves.
- function snap(v){
-  const texel=130/res;axisX.crossVectors(up,direction).normalize();axisY.crossVectors(direction,axisX);
+ function snap(v,texel){
+  axisX.crossVectors(up,direction).normalize();axisY.crossVectors(direction,axisX);
   for(const a of [axisX,axisY]){const d=v.dot(a);v.addScaledVector(a,Math.round(d/texel)*texel-d)}
  }
  // Reflections and ambient light of the chosen time of day, taken from the sky as it is now.
+ const gen=new T.PMREMGenerator(r);
  function relight(){
-  const parent=sky.parent,lab=new T.Scene,gen=new T.PMREMGenerator(r),seen=sky.visible;sky.position.set(0,0,0);sky.visible=true;lab.add(sky);
+  const parent=sky.parent,lab=new T.Scene,seen=sky.visible;sky.position.set(0,0,0);sky.visible=true;lab.add(sky);
   // Light that has bounced around is paler than the sky itself.
   const tint=[sky.material.uniforms.horizon.value,sky.material.uniforms.zenith.value],full=tint.map(c=>c.clone());for(const c of tint){const m=Math.max(c.r,c.g,c.b);c.lerp(new T.Color(m,m,m),.45)}
-  const next=gen.fromScene(lab,0,.1,400);gen.dispose();tint.forEach((c,i)=>c.copy(full[i]));(parent??scene).add(sky);sky.visible=seen;
+  const next=gen.fromScene(lab,0,.1,400);tint.forEach((c,i)=>c.copy(full[i]));(parent??scene).add(sky);sky.visible=seen;
   scene.environment=next.texture;scene.environmentRotation.y=0;mirror?.dispose();mirror=next
  }
  // Does during loading what the first frame would otherwise do at once: pictures one by one, then shaders.
@@ -90,7 +109,7 @@ export async function makeView(canvas,scene){
   if(!tuned)prepare();
   const until=performance.now()+15000;
   for(const t of pictures){
-   while(!t.image?.width&&performance.now()<until)await new Promise(done=>setTimeout(done,30));
+   while(pictures.has(t)&&!t.image?.width&&performance.now()<until)await new Promise(done=>setTimeout(done,30));
    if(t.image?.width){await t.image.decode?.().catch(()=>{});r.initTexture(t);await pause()}
    pictures.delete(t)
   }
@@ -102,7 +121,11 @@ export async function makeView(canvas,scene){
    for(const {o,limit} of ranged)o.visible=cam.position.distanceToSquared(o.position)<limit;
    scene.userData.flora?.(cam);
    const now=performance.now();
-   if(now-shadowTime>(mobile?active?95:600:32)){const c=scene.userData.focus;centre.set(c?Math.round(c.x/4)*4:0,0,c?Math.round(c.z/4)*4:0);snap(centre);key.target.position.copy(centre);key.position.copy(direction).multiplyScalar(110).add(centre);key.shadow.needsUpdate=true;shadowTime=now}
+   if(now-shadowTime>(mobile?active?95:600:32)){const c=scene.userData.focus;centre.set(c?Math.round(c.x/4)*4:0,0,c?Math.round(c.z/4)*4:0);snap(centre,130/res);key.target.position.copy(centre);key.position.copy(direction).multiplyScalar(110).add(centre);key.shadow.needsUpdate=true;shadowTime=now;
+    if(close){
+     cam.getWorldDirection(ahead).setY(0).normalize();centre.copy(cam.position).addScaledVector(ahead,NEAR*.62);snap(centre,2*NEAR/2048);
+     close.target.position.copy(centre);close.position.copy(direction).multiplyScalar(110).add(centre);close.shadow.needsUpdate=true
+    }}
    post.render(scene,cam,ir)
  }}
 }

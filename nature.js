@@ -20,7 +20,7 @@ export async function loadLand(){
  function seat(s){
   const c=Math.cos(s.a),q=Math.sin(s.a);let min=1e9
   for(const u of [-.5,0,.5])for(const v of [-.5,0,.5])min=Math.min(min,ground(s.x+u*s.w*c+v*s.d*q,s.z-u*s.w*q+v*s.d*c))
-  const mid=ground(s.x,s.z),big=s.w*s.d>40;s.y=big?mid:s.kind==='wall'?min:min+(mid-min)*.5;s.low=min-.3;s.drop=s.y-min;return s
+  const mid=ground(s.x,s.z),big=s.w*s.d>40;s.y=big||s.kind==='fort'?mid:s.kind==='wall'?min:min+(mid-min)*.5;s.low=min-.3;s.drop=s.y-min;return s
  }
  return {ground,surface,seat,seen,clock:{value:0},top:top+.01}
 }

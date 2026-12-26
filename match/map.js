@@ -55,6 +55,12 @@ export function tacticalMap(world) {
       c.translate(x, z)
       c.scale(k * turned, k * turned)
       c.fillRect(-3, -2, 6, 4)
+      if (base.net) {
+        c.strokeStyle = '#f1e7d2'
+        c.setLineDash([0.9, 0.6])
+        c.strokeRect(-4.2, -3.2, 8.4, 6.4)
+        c.setLineDash([])
+      }
       if (big) c.fillText(teams[base.team].name, 0, -3)
       c.restore()
     }

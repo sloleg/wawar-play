@@ -9,6 +9,7 @@ const skies = {
     fill: 0xc3e1ff, bounce: 0x896e5c, ambient: 0.92, environment: 1.15,
     horizon: 0xffd0ac, zenith: 0xd4eaff, disk: 0xffe6bc,
     cool: 0x9ab8c5, warm: 0xffc799,
+    exposure: 1.3, shade: [0.95, 0.995, 1.06], light: [1.05, 1.005, 0.94], vivid: 1.08,
     fallback: 'sepia(12%) brightness(1.05) contrast(.96)'
   },
   day: {
@@ -16,6 +17,7 @@ const skies = {
     fill: 0xc7dff8, bounce: 0x81684e, ambient: 0.78, environment: 1.32,
     horizon: 0xfff8ed, zenith: 0xf2f9ff, disk: 0xfff8d5,
     cool: 0xa2b9cb, warm: 0xffdaa9,
+    exposure: 1.28, shade: [0.965, 1, 1.035], light: [1.028, 1.004, 0.965], vivid: 1.1,
     fallback: 'none'
   },
   evening: {
@@ -23,6 +25,7 @@ const skies = {
     fill: 0xc7b7ef, bounce: 0x9a6756, ambient: 1.05, environment: 1.2,
     horizon: 0xff9267, zenith: 0x8c88be, disk: 0xffba70,
     cool: 0x887f9a, warm: 0xff8953,
+    exposure: 1.3, shade: [0.99, 0.985, 1.0], light: [1.07, 1, 0.9], vivid: 1.06,
     fallback: 'sepia(43%) saturate(1.34) hue-rotate(-22deg) brightness(.91)'
   },
   night: {
@@ -30,6 +33,7 @@ const skies = {
     fill: 0xabcfff, bounce: 0x727d9e, ambient: 1.45, environment: 0.58,
     horizon: 0x3e6089, zenith: 0x1f314c, disk: 0xdfefff,
     cool: 0x293d54, warm: 0x57789e,
+    exposure: 1.62, shade: [0.93, 0.99, 1.08], light: [1, 1.01, 1.03], vivid: 0.9,
     fallback: 'sepia(38%) hue-rotate(160deg) saturate(1.22) brightness(.68)'
   }
 }
@@ -62,5 +66,13 @@ export function setLighting(view, scene, canvas, period, north) {
   scene.environmentRotation.y = (sky.turn.value - turn) * 2 * Math.PI
   scene.environmentIntensity = profile.environment
   lightSmoke(key, fill)
+  // How the finished picture is developed: brightness, the tint of shade and of light, richness.
+  const {grade} = view.lighting
+  if (grade) {
+    grade.exposure.value = profile.exposure
+    grade.shade.value.fromArray(profile.shade)
+    grade.light.value.fromArray(profile.light)
+    grade.vivid.value = profile.vivid
+  }
   view.relight?.()
 }

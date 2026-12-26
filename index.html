@@ -33,7 +33,7 @@
   <section class="brief">
     <div class="eyebrow"><i></i> <span id="sector">ФЕРМА &nbsp; / &nbsp; СЕКТОР D4</span></div>
     <h1>ШТУРМ</h1>
-    <div class="mode">4 × 4 <span></span> БОЙ С БОТАМИ</div>
+    <div class="mode"><b id="size">4 × 4</b> <span></span> БОЙ С БОТАМИ</div>
     <p>Сбейте сетку автоматом или гранатой и разрушьте северный опорник.</p>
     <div id="maps" role="group" aria-label="Карта"></div>
   </section>
@@ -42,15 +42,20 @@
     <div id="roles"></div>
     <footer><p id="description"></p><button class="primary" id="deploy" disabled>Загрузка…</button></footer>
     <div id="progress"></div>
+    <button id="achievements">Достижения</button>
+    <dialog id="career" aria-labelledby="careerTitle"><article>
+      <header><h2 id="careerTitle">Достижения</h2><button id="back" aria-label="Закрыть">×</button></header>
+      <div id="ranks"></div>
+    </article></dialog>
     <a class="credits" href="credits.txt" target="_blank" rel="noopener">Модели и лицензии ↗</a>
   </section>
 </main>
 <section id="hud" hidden>
   <button id="map" aria-label="Карта"><canvas id="mini" width="300" height="300"></canvas><span>ФЕРМА <kbd>M</kbd></span></button>
   <div id="status">
-    <div class="base"><strong><img src="ui-fort.webp" alt="">ЮГ</strong><b></b><i></i><small>Сетка <span></span></small></div>
+    <div class="base"><strong><img src="ui-fort.webp" alt="">ЮГ</strong><b></b><i></i><small><em></em><span></span></small><i class="net"></i></div>
     <time></time>
-    <div class="base"><strong><img src="ui-fort.webp" alt="">СЕВЕР</strong><b></b><i></i><small>Сетка <span></span></small></div>
+    <div class="base"><strong><img src="ui-fort.webp" alt="">СЕВЕР</strong><b></b><i></i><small><em></em><span></span></small><i class="net"></i></div>
   </div>
   <nav>
     <button id="scores" title="Статистика [Tab]" aria-label="Статистика"><svg><use href="#chart"/></svg></button>
@@ -58,6 +63,7 @@
     <button id="full" title="Во весь экран" aria-label="Во весь экран"><svg><use href="#expand"/></svg></button>
     <button id="help" title="Пауза и управление [H]" aria-label="Пауза и управление">?</button>
   </nav>
+  <div id="awards"><div id="dots"></div><div id="medal" role="status" hidden></div></div>
   <div id="feed"></div>
   <div id="notice" role="status"></div>
   <section id="ground">
@@ -84,6 +90,7 @@
     </div>
     <div id="flightWarning" role="status"></div>
     <div id="guide"></div>
+    <div id="kits" role="group" aria-label="Роль после возрождения" hidden></div>
     <button id="cancel">К бойцу <kbd>Esc</kbd></button>
     <button class="touch" id="up" aria-label="Взлететь или подняться">+</button><button class="touch" id="down" aria-label="Снизиться или сесть">−</button>
   </section>

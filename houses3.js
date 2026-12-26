@@ -98,8 +98,10 @@ function builder(seed){
     local(a[0]+x/2,a[1]+y/2,a[2]+z/2,0,-Math.atan2(z,x),Math.atan2(y,Math.hypot(x,z)),
       ()=>box(mat,col,0,0,0,Math.hypot(x,y,z),h,w,k));
   }
-  function finish(){
+  // inside(x,y,z): what lies within the walls gets only the light that comes through the windows.
+  function finish(inside){
     for(const [name,q] of sections){
+      if(inside)for(let i=0;i<q.p.length;i+=3)if(inside(q.p[i],q.p[i+1],q.p[i+2]))for(let j=0;j<3;j++)q.rgb[i+j]*=.34;
       const geo=new T.BufferGeometry();
       for(const [attr,v,size] of [['position',q.p,3],['color',q.rgb,3],['uv',q.uv,2]])
         geo.setAttribute(attr,new T.Float32BufferAttribute(v,size));
@@ -356,7 +358,10 @@ function dwelling(isBarn,ruined){
       }
     }
   });
-  const result=finish();result.name=isBarn?'Гумно':ruined?'Пробитая крыша':'Усадьба';return result;
+  const result=finish((x,y,z)=>{
+    const a=Math.abs(isBarn?z:x),b=Math.abs(isBarn?x:z);
+    return a<w/2-.2&&b<d/2-.2&&y>.43&&y<ridge-Math.tan(pitch)*b-.03
+  });result.name=isBarn?'Гумно':ruined?'Пробитая крыша':'Усадьба';return result;
 }
 function reservoir(){
   const {cyl,beam,box,local,finish}=builder(2910);

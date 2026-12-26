@@ -3,6 +3,7 @@ import {makeEffects, standOn, SPEED} from '../effects.js'
 import {makeView} from '../engine.js'
 import {maps} from './worlds.js'
 import {loadTroops} from '../troops.js'
+import {loadGear} from './gear.js'
 import {advance, createBattle} from './battle.js'
 import {replayFrame, replaySpeed} from './flight.js'
 import {makeCamera} from './camera.js'
@@ -11,10 +12,14 @@ import {controls} from './input.js'
 import {makeUI, $, lobby} from './ui.js'
 import {drawHUD} from './hud.js'
 import {soundEffects, menuMusic} from './sound.js'
+import {makeHearing} from './hearing.js'
 import {setLighting} from './lighting.js'
 import {makeMarks} from './marks.js'
+import {netSize} from './rules.js'
 
-const ready = lobby()
+// Whether the full graphics can start: without them only the farm is offered.
+const webgl = !!document.createElement('canvas').getContext('webgl2')
+const ready = lobby(webgl ? Object.keys(maps) : ['farm'], load)
 const music = menuMusic($('music'))
 const scene = new Scene()
 const light = new PointLight(0xff9a47, 0, 19, 1.8)
@@ -25,17 +30,34 @@ const ctx = $('fx').getContext('2d')
 const mobile = matchMedia('(pointer:coarse)').matches
 const effects = makeEffects()
 const sound = soundEffects($('sound'))
-const progress = setInterval(() => {
-  const pct = Math.min(98, performance.getEntriesByType('resource').length)
-  $('progress').style.setProperty('--progress', pct + '%')
-}, 120)
-const view = await makeView(screen, scene)
-const burnt = view.gpu ? makeMarks(scene) : null
+const hearing = makeHearing()
 let shake = 0
 const worlds = {}
-let world, models, ui
-// A map is built when it is first chosen and then kept. One is shown at a time.
+let view, burnt, troops, world, models
+// Nothing heavy is loaded for the menu. The first press of the battle button brings the renderer,
+// the soldiers and the chosen map. All of them are kept, and one map is shown at a time.
+async function load(name) {
+  // Both need the press itself: after a long load the browser would refuse them.
+  sound.wake()
+  input.capture(true)
+  try {
+    // Let the browser show the label before the heavy work.
+    await new Promise(done => setTimeout(done, 40))
+    await open(name)
+  } catch (error) {
+    input.capture(false)
+    throw error
+  }
+}
 async function open(name) {
+  if (!view) {
+    view = await makeView(screen, scene)
+    burnt = view.gpu ? makeMarks(scene) : null
+  }
+  if (view.gpu) {
+    troops ??= Promise.all([loadTroops(mobile), loadGear(mobile).catch(console.error)])
+    troops.catch(() => { troops = null })
+  }
   if (!worlds[name]) {
     const built = await maps[name].load(view.gpu)
     built.title = maps[name].title
@@ -52,8 +74,9 @@ async function open(name) {
   scene.userData.focus = world.focus
   rig.camera.far = world.far ?? 210
   view.retune?.()
-  ui?.show(world)
-  if (ui) await prepare()
+  ui.show(world)
+  await troops
+  await prepare()
 }
 // The first battle on a map starts without a pause: soldiers, walls, pictures and shaders
 // are made ready behind the loading label, and one frame is drawn under the lobby.
@@ -78,26 +101,16 @@ async function prepare() {
     console.error(error)
   }
 }
-const troops = view.gpu && loadTroops(mobile)
-if (!view.gpu) ready.only('farm')
-try {
-  await open(ready.map())
-} catch (error) {
-  if (ready.map() === 'farm') throw error
-  console.error(error)
-  ready.only('farm')
-  await open('farm')
-}
-await troops
-ui = makeUI(world, rig, start)
+const ui = makeUI(null, rig, start)
 const input = controls(screen, rig, ui)
 ui.clear = input.clear
 ui.capture = input.capture
 ui.home = music.play
-let now = 0, last = 0, hitAt = -1, killAt = -1, arrival = 0, marks = [], climb = 0, finishAt = null
-let quality = 1, cost = 0, samples = 0
+let now = 0, last = 0, hitAt = -1, killAt = -1, headAt = -1, arrival = 0, marks = [], climb = 0, finishAt = null
+let quality = 1, cost = 0, samples = 0, period = 'day'
 
 function resize() {
+  if (!view) return
   const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, 1.7)
   const budget = view.gpu ? mobile ? 1024000 : 2000000 : 285000
   const scale = Math.min(dpr, Math.sqrt(budget / (w * h))) * quality
@@ -109,6 +122,7 @@ function resize() {
 
 function start(role, timeOfDay) {
   const game = createBattle(world, role)
+  period = timeOfDay
   setLighting(view, scene, screen, timeOfDay, game.north)
   models = world.models ??= buildModels(world.root, view.gpu, game, world.forts)
   view.retune?.()
@@ -116,9 +130,10 @@ function start(role, timeOfDay) {
   burnt?.clear(world.root)
   shake = 0
   light.intensity = 0
-  hitAt = killAt = -1
+  hitAt = killAt = headAt = -1
   marks = []
   climb = 0
+  hearing.reset()
   sound.wake()
   finishAt = null
   Object.assign(rig.ground, {yaw:game.player.yaw, pitch:0.08})
@@ -128,18 +143,52 @@ function start(role, timeOfDay) {
   last = performance.now()
 }
 
-function burst(point) {
-  effects.burst(point, 'strike', now)
-  burnt?.add(point, world.nav.ground, 3.2 + Math.random())
-  shake = Math.max(shake, Math.min(1, 7 / (1 + rig.camera.position.distanceTo(point))))
+// How far each explosion burns the ground, how hard it shakes the picture and how bright it is.
+const blasts = {
+  fpv: {mark: 3.4, shake: 7, light: 220},
+  grenade: {mark: 1.9, shake: 4.5, light: 110},
+  mine: {mark: 2.7, shake: 6.5, light: 80},
+  fort: {mark: 5, shake: 14, light: 380}
+}
+
+function burst(point, kind) {
+  const {mark, shake: jolt, light: glare} = blasts[kind]
+  effects.burst(point, kind, now)
+  burnt?.add(point, world.nav.ground, mark * (0.9 + Math.random() * 0.25))
+  shake = Math.max(shake, Math.min(1, jolt / (1 + rig.camera.position.distanceTo(point))))
   light.position.copy(point)
   light.position.y += 1.1
-  light.intensity = 200
-  sound.blast(rig.camera, point)
+  light.intensity = glare
+  sound.blast(rig.camera, point, kind)
+}
+
+// The stronghold goes up: one big explosion, then what was stored inside.
+function collapse(point) {
+  burst(point, 'fort')
+  for (const [wait, x, z] of [[0.45, 1.5, 0.7], [0.95, -1.4, -0.5], [1.7, 0.4, 1.2]]) {
+    const at = point.clone()
+    at.x += x
+    at.z += z
+    effects.burst(at, 'drone', now + wait)
+    sound.blast(rig.camera, at, 'grenade', wait)
+  }
+}
+
+// Smoke over a stronghold below 60 % of its strength, fire below 30 %.
+function fires(game) {
+  const list = []
+  for (const base of game.bases) {
+    const left = base.hp / base.full
+    if (left >= 0.6 || game.replay && !base.hp && !game.replay.shown) continue
+    const top = models.bases[base.team].smokeAt ?? base.pos
+    list.push({x: top.x, y: top.y, z: top.z, smoke: 1 - left / 0.6, fire: left < 0.3 ? 1 - left / 0.3 : 0, lit: left < 0.3})
+  }
+  return list
 }
 
 function event(game, e) {
   ui.event(e)
+  hearing.event(game, e)
   if (e.type === 'spawn' && e.actor === game.player) {
     input.clear()
     rig.ground.yaw = e.actor.yaw
@@ -156,6 +205,7 @@ function event(game, e) {
       effects.burst(e.point, surface, now + flight)
       if (e.base == null && /concrete|wood|metal/.test(surface)) burnt?.hole(world.root, from, e.point, now + flight)
       sound.impact(rig.camera, e.point, surface, flight)
+      if (e.part === 'head' && e.actor === game.player) sound.helmet(rig.camera, e.point, flight)
     }
     if (e.actor === game.player) {
       // The barrel climbs with every round and comes most of the way back by itself.
@@ -167,7 +217,7 @@ function event(game, e) {
     sound.shot(rig.camera, from, e.actor.weapon, world.nav, e.actor === game.player)
     if (e.actor === game.player) {
       arrival = game.time + flight
-      if (e.victim || e.base === 1) marks.push({at: arrival})
+      if (e.victim || e.base === 1) marks.push({at: arrival, head: e.part === 'head'})
     }
   }
   if (e.type === 'throw') models.units[e.actor.id].toss?.(e.seconds)
@@ -176,8 +226,13 @@ function event(game, e) {
     models.units[e.actor.id].reload?.(e.seconds)
     sound.reload(rig.camera, e.actor.pos, e.actor.weapon, e.seconds)
   }
-  if (e.type === 'blast' && (!game.replay || e.kind !== 'fpv')) burst(e.point)
-  if (e.type === 'destroy' && !game.replay) burst(e.point)
+  if (e.type === 'blast' && (!game.replay || e.kind !== 'fpv')) burst(e.point, e.kind)
+  if (e.type === 'destroy' && !game.replay) collapse(e.point)
+  if (e.type === 'breach') {
+    const {pos, turn} = game.bases[e.team]
+    effects.tear(pos.clone().setY(pos.y - 1.5), {...netSize, turn}, now)
+    sound.tear(rig.camera, pos)
+  }
 }
 
 function frame(timestamp) {
@@ -185,7 +240,10 @@ function frame(timestamp) {
   const game = ui.game
   const dt = Math.min(0.25, Math.max(0, timestamp - last) / 1000)
   last = timestamp
-  if (!game || document.hidden || ui.paused) return
+  if (!game || document.hidden || ui.paused) {
+    sound.nature(null)
+    return sound.motors(rig.camera, [])
+  }
   // Slow the animation clock with the replay so a sprint keeps its gait.
   now += dt * (game.replay && game.replay.elapsed < game.replay.impactAt ? replaySpeed : 1)
   if (view.gpu && samples < 90) {
@@ -209,7 +267,8 @@ function frame(timestamp) {
   const snapshot = replay && replayFrame(replay)
   if (replay && !snapshot && !replay.shown) {
     replay.shown = true
-    burst(replay.point)
+    if (game.bases.every(b => b.hp)) burst(replay.point, 'fpv')
+    else collapse(replay.point)
   }
   if (!replay && game.winner !== null) finishAt ??= now
   if (climb > 0.00005) {
@@ -224,9 +283,21 @@ function frame(timestamp) {
     game.player.throwing && game.player.hp && !replay ? rig.pick(game, input.pixel()).point : null)
   for (const e of game.events) event(game, e)
   game.events.length = 0
+  ui.awards(dt, () => sound.medal(rig.camera))
+  if (!replay) hearing.update(game, dt, (u, soft) => {
+    const under = u.raised ? world.surface(u.pos) : world.footing(u.pos.x, u.pos.z)
+    sound.step(rig.camera, u.pos, u.sprint, u === game.player, under, soft)
+    if (!soft && !u.raised && u.speed > 2.8 && u.pos.distanceToSquared(rig.camera.position) < 1600) effects.step?.(u.pos, now, (u.sprint ? 1 : 0.6) * (under === 'grass' ? 1 : 0.4))
+  }, u => models.units[u.id]?.steps)
+  sound.nature(period, world.far > 210)
+  const drones = game.units.filter(u => u.hp && u.flight && !u.flight.landed && !replay && game.winner === null)
+    .map(u => ({id: u.id, pos: u.flight.pos, velocity: u.flight.velocity, own: u === game.player}))
+  if (snapshot && !snapshot.landed) drones.push({id: game.player.id, pos: snapshot.pos, velocity: snapshot.velocity, own: true})
+  sound.motors(rig.camera, drones, world.nav)
   // Several rounds may be in the air at once, each marks its own arrival.
   marks = marks.filter(m => {
     if (m.at > game.time) return true
+    if (m.head) headAt = m.at
     if (m.kill) killAt = m.at
     else hitAt = m.at
     return false
@@ -241,16 +312,15 @@ function frame(timestamp) {
     rig.camera.updateMatrixWorld()
     shake *= Math.exp(-dt * 4)
   }
-  if (view.gpu) effects.prepare(scene, rig.camera, now, false)
+  const burning = fires(game)
+  if (view.gpu) effects.prepare(scene, rig.camera, now, false, null, null, burning)
   view.draw(rig.camera, false)
   ctx.clearRect(0, 0, innerWidth, innerHeight)
-  effects.draw(ctx, rig.camera, innerWidth, innerHeight, now, false)
-  drawHUD(ctx, game, rig.camera, input, hitAt, game.player.flight || game.spectator || replay ? null : rig.pick(game, input.pixel()).point, killAt)
+  effects.draw(ctx, rig.camera, innerWidth, innerHeight, now, false, burning.find(f => f.fire))
+  drawHUD(ctx, game, rig.camera, input, hitAt, game.player.flight || game.spectator || replay ? null : rig.pick(game, input.pixel()).point, killAt, hearing.list(game, rig.ground.yaw), headAt)
   if (finishAt === null || now - finishAt > 1.6) ui.update()
 }
 
 window.addEventListener('resize', resize)
-await prepare()
-clearInterval(progress)
-ready.start(start, open)
+ready.start(start)
 requestAnimationFrame(frame)

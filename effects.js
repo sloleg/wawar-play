@@ -92,23 +92,41 @@ export function makeEffects(){
  let sprites=null;
  // Prepare the atlas during an idle period, before the first shot.
  if(typeof requestIdleCallback==='function')requestIdleCallback(()=>{sprites??=bake()},{timeout:2000});
- const events=[],beams=[],mvp=new Matrix4();
+ const events=[],beams=[],steps=[],mvp=new Matrix4();
  const rng=generator(93842);
  const random=(a,b)=>a+(b-a)*rng();
  let gpu;
- function prepare(scene,cam,time,thermal,wreck,old){
-  gpu??=particles(scene,sprites??=bake(),events,beams,age);
-  gpu.update(cam,time,thermal,wreck,old)
+ // fires: burning strongholds, {x,y,z,fire,smoke} with both strengths from 0 to 1.
+ function prepare(scene,cam,time,thermal,wreck,old,fires){
+  gpu??=particles(scene,sprites??=bake(),events,beams,age,steps);
+  gpu.update(cam,time,thermal,wreck,old,fires)
  }
- function reset(){gpu?.clear();events.length=beams.length=0}
+ function reset(){gpu?.clear();events.length=beams.length=steps.length=0}
  function add(list,e,n){
-  if(list.length===n)list.shift();
+  // Smoke of a blast stays: under heavy fire the oldest bullet marks go first.
+  if(list.length===n)list.splice(Math.max(0,list.findIndex(e=>!e.large)),1);
   list.push(e)
  }
+ // A net comes down in shreds. size is {w,d,h,turn}, p lies in the middle of its floor.
+ function tear(p,size,time){
+  const e={p:copy(p),floor:ground(p.x,p.z),kind:'net',scale:1,at:time,end:2.6,jets:[],puffs:[],chips:[],seed:random(0,tau)};
+  const c=Math.cos(size.turn),s=Math.sin(size.turn);
+  for(let j=0;j<96;j++){
+   let u=random(-.5,.5)*size.w,v=random(-.5,.5)*size.d,h=size.h;
+   if(j%3){h=random(.35,1)*size.h;if(j%2)u=Math.sign(u)*size.w/2;else v=Math.sign(v)*size.d/2}
+   e.chips.push({ox:u*c+v*s,oy:h,oz:v*c-u*s,x:random(-1.6,1.6),y:random(-.4,1.7),z:random(-1.6,1.6),k:random(2.2,4.2),
+    size:random(.03,.06),long:random(9,22),life:random(1.7,2.5),delay:random(0,.3),angle:random(0,tau)})
+  }
+  // Dust rises where the edges hit the ground.
+  for(let j=0;j<16;j++){const a=tau*j/16,u=Math.cos(a)*size.w*.55,v=Math.sin(a)*size.d*.55;e.puffs.push({x:u*c+v*s,z:v*c-u*s,delay:random(.18,.4),angle:a})}
+  add(events,e,24)
+ }
+ // How big each explosion is and how long its smoke stays.
+ const blasts={strike:[1.14,5],drone:[.65,3.9],fpv:[1.14,5],grenade:[.6,3.4],mine:[.82,4.2],fort:[1.75,6]};
  function burst(p,kind,time){
-  const large=kind==='strike'||kind==='drone',strike=kind==='strike',hit=kind==='hit';
-  const scale=strike?1.14:large?.65:hit?.14:.18;
-  const e={p:copy(p),floor:ground(p.x,p.z),kind,large,strike,hit,scale,at:time,end:strike?5:large?3.9:hit?.58:.95,
+  const large=kind in blasts,strike=kind==='strike'||kind==='fpv'||kind==='fort',hit=kind==='hit',mine=kind==='mine';
+  const [scale,end]=blasts[kind]??(hit?[.14,.58]:[.18,.95]);
+  const e={p:copy(p),floor:ground(p.x,p.z),kind,large,strike,hit,scale,at:time,end,
            jets:[],puffs:[],chips:[],seed:random(0,tau)};
   // Plumes share the same initial centre but rise and entrain air at different rates.
   if(large){
@@ -127,9 +145,9 @@ export function makeEffects(){
   // Each splinter is integrated in metres, including drag and gravity.
   const count=strike?90:large?52:hit?10:14;
   for(let j=0;j<count;j++){
-   const a=random(0,tau),ember=(j%3!==0&&(large||hit||kind==='metal'));
-   const speed=random(large?3:1,large?19:5)*(large?scale:1);
-   const v=random(large?-1.4:.24,large?11:3.8)*(large?scale:1);
+   const a=random(0,tau),ember=(mine?j%5===0:j%3!==0&&(large||hit||kind==='metal'));
+   const speed=random(large?mine?1:3:1,large?mine?7:kind==='grenade'?30:19:5)*(large?scale:1);
+   const v=random(large?mine?5:-1.4:.24,large?mine?17:11:3.8)*(large?scale:1);
    const k=ember?random(1.7,3.5):random(.56,1.5);
    e.chips.push({x:Math.cos(a)*speed,y:v,z:Math.sin(a)*speed,k,ember,
     size:ember?random(.009,.027):random(.015,large?.074:.039),
@@ -137,6 +155,8 @@ export function makeEffects(){
   }
   add(events,e,24)
  }
+ // A little dust from under a boot. It has its own list, so steps never push out a blast.
+ function step(p,time,k=1){add(steps,{p:copy(p),floor:ground(p.x,p.z),kind:'step',k,at:time,end:.5+.45*k,seed:random(0,tau)},40)}
  let serial=0;
  function trace(a,b,side,time){
   add(beams,{serial:++serial,a:copy(a),b:copy(b),at:time,end:.46,side,angle:random(-.47,.47)},26)
@@ -338,15 +358,15 @@ export function makeEffects(){
   }
   ctx.restore()
  }
- return {burst,trace,draw,reset,prepare}
+ return {burst,tear,trace,step,draw,reset,prepare}
 }
 
 // Bounded pools for the scene pass. Reuse maps, geometry and the strongest light.
 const SEA=-.55; // the water level of the island
 
 export const SPEED=350; // m/s, slow enough for the eye
-function particles(scene,tex,events,beams,age){
- const root=new T.Group(),light=new T.PointLight(0xffad59,0,9);
+function particles(scene,tex,events,beams,age,steps=[]){
+ const root=new T.Group(),light=new T.PointLight(0xffad59,0,16);
  (scene.userData.air??scene).add(root);scene.add(light);
  const plane=new T.PlaneGeometry(),box=new T.BoxGeometry(),shell=new T.CylinderGeometry(.006,.006,.035,6);
  const leaf=new T.OctahedronGeometry(),dir=new T.Vector3(),inverse=new T.Quaternion();
@@ -401,10 +421,13 @@ function particles(scene,tex,events,beams,age){
  const cloud=pool(112,false,true),glow=pool(120,true,true),solid=pool(110,false,false),flat=pool(16,false,true,'.02');
  function clear(){
   for(const mesh of batches){mesh.count=0;active(mesh,false)}
-  cloud.clear();glow.clear();solid.clear();flat.clear();light.intensity=0
+  cloud.clear();glow.clear();solid.clear();flat.clear();light.intensity=0;brightest=0
  }
+ // One light for all flashes: it goes to the one that lights up most of what the camera sees.
+ let brightest=0;
  function flash(x,y,z,intensity){
-  if(intensity>light.intensity){light.position.set(x,y,z);light.intensity=intensity}
+  const seen=intensity/(1+camera.position.distanceToSquared(local.set(x,y,z))/160);
+  if(seen>brightest){brightest=seen;light.position.set(x,y,z);light.intensity=intensity}
  }
  // One draw per atlas. Interpolate premultiplied samples to avoid dark edges.
  const batches=[],pose=new T.Object3D();
@@ -499,10 +522,18 @@ function particles(scene,tex,events,beams,age){
     cloud(plane,dust[i%3],x+r*Math.cos(a),floor+.12+t*.32,z+r*Math.sin(a),w,w*.54,1,0xada599,.68*alpha)?.rotateZ(.15*Math.sin(a))
   }
   if(sea&&t<1.6)for(let i=0;i<2;i++){const w=k*(2.4+(7-2.5*i)*ease(t,2.5));flat(plane,foam,x,SEA+.06+.02*i,z,w,w,1,0xffffff,.9*smooth(1-t/1.6))?.rotation.set(-Math.PI/2,0,e.seed+i)}
+  // A mine throws the soil straight up: the higher a clod goes, the longer it hangs.
+  if(e.kind==='mine'&&t<2.2)for(let i=0;i<18;i++){
+   const q=(i+.6)/18,top=k*9*q,a=e.seed+i*2.4,v=Math.sqrt(19.6*top),r=k*(.2+.5*q)*(.4+1.3*t),w=k*(1.5+1.5*t+.9*(1-q));
+   const X=x+r*Math.cos(a),Y=floor+.3+Math.max(0,v*t-4.9*t*t),Z=z+r*Math.sin(a),A=.9*smooth((2.2-t)*1.1)*smooth(t*14);
+   if(!grit(X,Y,Z,w,w*1.5,6+(i*5+t*6)%16,(i%5-2)*.16,A,.75))cloud(plane,dust[i%3],X,Y,Z,w,w*1.4,1,0x8a7a62,A)
+  }
+  // A drone brings a fireball, a grenade only a short burst of flame.
+  const brief=e.kind==='grenade'?.62:e.kind==='mine'?.75:2.3,ball=e.kind==='grenade'?6.4:e.kind==='mine'?6:11.5;
   for(let i=0;i<(e.strike?2:1);i++){
-   const u=(t-i*.09)/2.3;
+   const u=(t-i*.09)/brief;
    if(u<0||u>=1)continue;
-   const X=x+i*k,Y=y+k*(1.55+u),w=k*(11.5-2.5*i)*(1+.25*u);
+   const X=x+i*k,Y=y+k*(brief<1?.7:1.55+u),w=k*(ball-2.5*i)*(1+.25*u);
    // Two different clouds take turns, so neighbouring blasts do not look alike.
    const other=(i+(e.seed*50|0))%2,done=other?burst2(X,Y+u*1.4*k,z,w*1.12,w*1.12,2+22*Math.pow(u,.8),i*2.4+e.seed*.1,smooth((1-u)*2.6)):flare(X,Y+u*1.4*k,z,w,w,9+54*Math.pow(u,.8),i*2.4,smooth((1-u)*2.6));
    if(!done)flame(X,Y,z,w*.6,w*.6,Math.min(1,u*1.6),i*.28,1-u)
@@ -522,8 +553,8 @@ function particles(scene,tex,events,beams,age){
   for(let i=0;i<e.chips.length;i++){
    const c=e.chips[i],u=t-c.delay;
    if(u<0||u>=c.life)continue;
-   const h=ease(u,c.k)/c.k,g=9.81/c.k,x=p.x+c.x*h,z=p.z+c.z*h;
-   let y=p.y+(c.y+g)*h-g*u;
+   const top=p.y+(c.oy??0),h=ease(u,c.k)/c.k,g=9.81/c.k,x=p.x+(c.ox??0)+c.x*h,z=p.z+(c.oz??0)+c.z*h;
+   let y=top+(c.y+g)*h-g*u;
    const w=c.size,fade=smooth((c.life-u)*5);
    if(c.ember){
     if(y<floor)continue;
@@ -536,14 +567,30 @@ function particles(scene,tex,events,beams,age){
       let lo=0,hi=u;
       for(let j=0;j<12;j++){
        const v=(lo+hi)/2;
-       if(p.y+(c.y+g)*ease(v,c.k)/c.k-g*v>floor+w)lo=v;else hi=v
+       if(top+(c.y+g)*ease(v,c.k)/c.k-g*v>floor+w)lo=v;else hi=v
       }
-      c.contact=hi;c.rebound=.36*(g-(c.y+g)*Math.exp(-hi*c.k))
+      c.contact=hi;c.rebound=c.long?0:.36*(g-(c.y+g)*Math.exp(-hi*c.k))
      }
      const v=u-c.contact;y=floor+w+Math.max(0,v*(c.rebound-4.905*v))
     }
+    if(c.long){solid(box,null,x,y,z,w*c.long,w,w,0x8b8562,fade)?.rotation.set(0,c.angle+(c.contact?0:u),c.contact?0:Math.sin(c.angle+5*u));continue}
     solid(box,null,x,y,z,w,w*(wood?5:kind==='water'?1:1.6),w*.73,wood?0xa47647:stone?0x98958e:kind==='water'?0xd4dfe3:0x40382e,fade)?.rotation.set(c.angle,12*u,18*u)
    }
+  }
+ }
+ function settle(e,t){
+  for(const [i,q] of e.puffs.entries()){
+   const u=(t-q.delay)/1.9;if(u<=0||u>=1)continue;
+   const w=1.1+2.4*ease(u,3),X=e.p.x+q.x*(1+.25*u),Y=e.floor+.35+.7*u,Z=e.p.z+q.z*(1+.25*u),A=.6*smooth(u*9)*smooth(1-u);
+   if(!grit(X,Y,Z,w*1.5,w,8+(i*5+u*9)%14,(i%5-2)*.2,A,.2))cloud(plane,dust[i%3],X,Y,Z,w*1.4,w*.8,1,0xada599,A)
+  }
+ }
+ function scuff(e,t){
+  if(ir)return;
+  const u=t/e.end;
+  for(let i=0;i<2;i++){
+   const a=e.seed+i*2.6,r=.08+.22*ease(u,3),w=(.22+.55*ease(u,3))*(.7+.3*e.k);
+   grit(e.p.x+r*Math.cos(a),e.floor+.07+.2*u,e.p.z+r*Math.sin(a),w*1.5,w,8+(i*5+u*9)%14,(i-.5)*.3,.42*e.k*smooth(u*8)*smooth(1-u),.1)
   }
  }
  function impact(e,t){
@@ -580,11 +627,12 @@ function particles(scene,tex,events,beams,age){
    beam(a,dir,0,reach,Math.max(.03,near*.0022),0xfff0d8,(own?.6:.32)*smooth(1-(t-.05)/.34),1)
   }
   if(t<.13){
-   if(t<.05){
+   if(t<.065){
     local.copy(dir).applyQuaternion(inverse);
-    const front=Math.abs(local.z)>.78,f=smooth((.05-t)*90);
+    const front=Math.abs(local.z)>.78,f=smooth((.065-t)*70);
     const angle=front?e.angle:Math.atan2(local.y,local.x);
-    flash(a.x,a.y,a.z,18*f);
+    // Lit by the shot: the ground, the walls around and the shooter. Softer at night, when the eye is open.
+    flash(a.x+dir.x*.35,a.y+dir.y*.35+.1,a.z+dir.z*.35,(12+30*Math.min(1,veil.keyLight.value.g))*f);
     const x=a.x+dir.x*.21,y=a.y+dir.y*.21,z=a.z+dir.z*.21;
     if(!muzzle(x,y,z,front?.39:.55,.39,e.serial%8+(front?8:0),angle,f))
      glow(plane,ir?white:fire[e.serial%3],x,y,z,.42,.19,1,0xffcf87,f,4)?.rotateZ(angle)
@@ -603,8 +651,9 @@ function particles(scene,tex,events,beams,age){
   bz.set(camera.position.x-x,camera.position.y-y,camera.position.z-z);bx.crossVectors(d,bz).normalize();bz.crossVectors(bx,d);o.quaternion.setFromRotationMatrix(basis.makeBasis(bx,d,bz))
  }
  // A burning vehicle: k scales the fire, column scales the smoke above it.
- function burning(p,time,k=1,column=1){
-  const base=p.y??1.75,flames=k<.7?3:5;
+ // amount: how many clouds the smoke is made of.
+ function burning(p,time,k=1,column=1,amount=22){
+  const base=p.y??1.75,flames=k<=0?0:k<.7?3:5;
   for(let i=0;i<flames;i++){
    const u=(time*(.79+.038*i)+i*.381)%1,a=i*2.4;
    const x=p.x+.62*k*Math.cos(a),z=p.z+.51*k*Math.sin(a),h=(2.4+.68*Math.sin(a))*k;
@@ -612,30 +661,33 @@ function particles(scene,tex,events,beams,age){
     flame(x,base+.1+h*.5,z,h*.78,h,u,-.14,.91);
    glow(plane,hot,x+u*u,base+.25+u*3,z-u*.4,.031,.18,1,0xff9328,1-u,5)?.rotateZ(-.32)
   }
-  if(k>=.7)flash(p.x,3,p.z,27+6*Math.sin(time*19));
-  for(let i=0;i<22;i++){
-   const u=(time*.137+i/22)%1,w=(2.4+u*6)*column,X=p.x+(5*u*u+.5*Math.sin(i*7))*column,Y=base+1.25*k+10*u*column,Z=p.z+(.4*Math.cos(i*13)-3*u*u)*column;
-   if(!plume(X,Y,Z,w*1.7,w*1.7,(63*u+i*11)%64,.14*Math.sin(i),.9*smooth(u*10)*smooth(1-u),1-u))
+  if(k>=.7||p.lit)flash(p.x,base+1.25,p.z,27+6*Math.sin(time*19));
+  for(let i=0;i<amount;i++){
+   const u=(time*.137+i/amount)%1,w=(2.4+u*6)*column,X=p.x+(5*u*u+.5*Math.sin(i*7))*column,Y=base+1.25*k+10*u*column,Z=p.z+(.4*Math.cos(i*13)-3*u*u)*column;
+   if(!plume(X,Y,Z,w*1.7,w*1.7,(63*u+i*11)%64,.14*Math.sin(i),.9*smooth(u*10)*smooth(1-u),k>0?1-u:0))
     cloud(plane,smoke[i%3],X,Y,Z,w,w,1,0x888684,.8*smooth(u*10)*smooth(1-u))?.rotateZ(i+u)
   }
  }
- function update(cam,time,thermal,wreck,old){
+ function update(cam,time,thermal,wreck,old,fires=[]){
   clear();camera=cam;ir=thermal;inverse.copy(cam.quaternion).invert();
-  for(let pass=0;pass<2;pass++){
-   const list=pass?events:beams;
+  for(let pass=0;pass<3;pass++){
+   const list=[beams,events,steps][pass];
    let n=0;
    for(let i=list.length-1;i>=0;i--){
     const e=list[i];if(time<e.at-1e-4)continue;
     const t=age(e,time);
     if(t>=e.end)continue;
     if(!pass)shot(e,t);
-    else{if(e.large)blast(e,t);else impact(e,t);fragments(e,t)}
+    else if(pass===2)scuff(e,t);
+    else{if(e.large)blast(e,t);else if(e.kind==='net')settle(e,t);else impact(e,t);fragments(e,t)}
    }
    for(let i=0;i<list.length;i++)if(list[i].start===undefined||time-list[i].start<list[i].end)list[n++]=list[i];
    list.length=n
   }
   if(wreck)burning({x:wreck.x,z:wreck.z},time);
   if(old&&!ir)burning(old,time,.5,.85);
+  // A hit stronghold smokes, then burns: the column grows and darkens with the damage.
+  for(const f of fires)burning(f,time+f.x,f.fire?.55+.45*f.fire:0,.62+.4*f.smoke,Math.round(12+6*f.smoke));
   const p=cam.position;
   for(let i=0;i<46&&!ir;i++){
    const falling=i<6,u=(time*(falling?.15:.033)+i*.618)%1;

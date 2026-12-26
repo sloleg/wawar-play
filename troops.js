@@ -65,9 +65,10 @@ export function trooper(role='player',hostile=false){
  man.joints.forEach((j,i)=>{if(j.u>=0)bones[j.u].add(bones[i])});
  const by=Object.fromEntries(bones.map(b=>[b.name,b]));root.add(bones[0]);root.updateMatrixWorld(true);
  const skeleton=new T.Skeleton(bones);bones[0].scale.setScalar(size);
+ const look=hostile&&who==='fox'?'foe':who;
  const tape=hostile?SIDES.enemy[2]:bandColor;
  band[tape]??=new T.MeshStandardMaterial({color:tape,roughness:.62,side:T.DoubleSide});
- for(const {geo,mat,who:only} of man.parts){if(only&&!only.includes(who))continue;const o=new T.SkinnedMesh(geo,mat==='band'?band[tape]:mats[mat==='hair'?mat:who+mat]);o.castShadow=o.receiveShadow=true;o.bind(skeleton,new T.Matrix4);o.boundingSphere=geo.boundingSphere.clone();root.add(o)}
+ for(const {geo,mat,who:only} of man.parts){if(only&&!only.includes(who))continue;const o=new T.SkinnedMesh(geo,mat==='band'?band[tape]:mats[mat==='hair'?mat:look+mat]);o.castShadow=o.receiveShadow=true;o.bind(skeleton,new T.Matrix4);o.boundingSphere=geo.boundingSphere.clone();root.add(o)}
  if(gunName){
   const g=guns[gunName],gun=new T.Mesh(g.geo,g.mat),pistol=Object.assign(sidearm(),{name:'sidearm'}),mag=new T.Mesh(g.mag,g.mat),clip=new T.Mesh(new T.BoxGeometry(.024,.1,.034),new T.MeshStandardMaterial({color:0x2b2d2e,roughness:.5,metalness:.4}));gun.castShadow=mag.castShadow=true;clip.geometry.translate(0,-.045,.006);gun.add(mag);pistol.add(clip);pistol.visible=false;root.add(gun,pistol);
   return armed({root,joints:bones,by,gun,pistol,mags:{rifle:mag,pistol:clip},muzzle:g.muzzle,size,handguard:gunName==='ak74'?.02:0,seed:man.count=(man.count??0)+1.7})

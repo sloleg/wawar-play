@@ -1,11 +1,12 @@
 import {drawTransmission} from '../transmission.js'
 import {instruments} from './instruments.js'
 import {bodyPoint, crosshair, scatter} from '../aim.js'
-import {roles, teams, clamp, distance, vec} from './rules.js'
+import {drawHearing} from './hearing.js'
+import {aiming, netHealth, roles, teams, clamp, distance, vec} from './rules.js'
 
 let spread = 14
 
-export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1) {
+export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1, heard = [], headTime = -1) {
   if (game.replay || game.winner !== null) return
   const w = innerWidth, h = innerHeight
   const player = game.player
@@ -29,9 +30,23 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1) 
     const belowScore = w <= 720 || h <= 620 ? 93 : 119
     const y = clamp(point.y - 36, airborne ? 120 : belowScore, h - 126)
     ctx.fillStyle = '#141312d6'
-    ctx.fillRect(x - 53, y - 18, 106, 24)
+    ctx.fillRect(x - 53, y - 34, 106, 40)
     ctx.fillStyle = teams[1].color
-    ctx.fillText('СЕВЕР · ' + Math.round(distance(origin, base.pos)) + ' м', x, y - 2)
+    ctx.fillText('СЕВЕР · ' + Math.round(distance(origin, base.pos)) + ' м', x, y - 18)
+    // The net has to go first, so the label says whether it still stands.
+    ctx.fillStyle = base.net ? '#f1e7d2' : '#eda330'
+    ctx.font = '700 10px Inter'
+    ctx.fillText(base.net ? 'ПОД СЕТКОЙ' : 'СЕТКА СБИТА', x, y - 5)
+    ctx.font = '700 12px Inter'
+    if (base.net) {
+      ctx.shadowBlur = 0
+      ctx.fillStyle = '#ffffff30'
+      ctx.fillRect(x - 45, y, 90, 3)
+      ctx.fillStyle = '#f1e7d2'
+      ctx.fillRect(x - 45, y, 90 * base.net / netHealth, 3)
+      ctx.shadowBlur = 4
+    }
+    ctx.fillStyle = teams[1].color
     ctx.beginPath()
     ctx.moveTo(x - 5, y + 9)
     ctx.lineTo(x + 5, y + 9)
@@ -71,9 +86,10 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1) 
   }
   if (player.flight) instruments(ctx, w, h, player.flight, game.north, base)
   else if (!game.spectator) {
+    if (player.hp) drawHearing(ctx, w, h, heard)
     const {x,y} = input.pixel()
     // The bars show where the next round may go.
-    const wide = !pick ? 5 : crosshair(scatter(player.weapon, {...player, aimed: input.aiming}), camera, origin, pick, h)
+    const wide = !pick ? 5 : crosshair(scatter(player.weapon, {...player, aimed: input.aiming}, aiming[player.weapon]), camera, origin, pick, h)
     spread += (wide - spread) * 0.3
     const gap = Math.max(5, spread)
     ctx.translate(x, y)
@@ -96,9 +112,10 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1) 
     mark(player.throwing ? '#eda330' : '#fff', gap, gap + 9, false)
     ctx.fillStyle = '#fff'
     ctx.fillRect(-1.5, -1.5, 3, 3)
-    // White for a hit, larger and red for a kill. Both wait for the round to arrive.
+    // White for a hit, yellow for the head, larger and red for a kill. Both wait for the round to arrive.
     const hit = game.time - hitTime, kill = game.time - killTime
     if (kill >= 0 && kill < 0.5) mark('#ff5a3c', 7, 17 + 5 * Math.max(0, 1 - kill * 6), true, 3)
+    else if (hit >= 0 && hit < 0.3 && headTime === hitTime) mark('#ffc93c', 6, 15 + 4 * Math.max(0, 1 - hit * 9), true, 3)
     else if (hit >= 0 && hit < 0.22) mark('#fff', 6, 12 + 4 * Math.max(0, 1 - hit * 9), true)
   }
   ctx.restore()

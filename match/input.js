@@ -1,5 +1,6 @@
 import {roles, clamp} from './rules.js'
 import {ranges} from './camera.js'
+import {chooseRole} from './battle.js'
 
 export function controls(screen, rig, ui) {
   const keys = new Set()
@@ -128,6 +129,7 @@ export function controls(screen, rig, ui) {
       else jump = true
     }
     if (code === 'KeyE' && game().player.flight) pressed = true
+    if (game().spectator && /^Digit[1-4]$/.test(code)) chooseRole(game(), Object.keys(roles)[code[5] - 1])
     if (ground() && /^Digit[1-3]$/.test(code)) item = roles[game().player.role].items[+code[5] - 1]
   })
   window.addEventListener('keyup', e => {
@@ -197,6 +199,11 @@ export function controls(screen, rig, ui) {
   tap($('inventory'), e => {
     const button = e.target.closest('button')
     if (button && !button.disabled && ground()) item = button.dataset.item
+  })
+
+  tap($('kits'), e => {
+    const button = e.target.closest('button')
+    if (button && playing()) chooseRole(game(), button.dataset.role)
   })
 
   function sample(dt) {

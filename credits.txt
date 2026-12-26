@@ -4,7 +4,7 @@ This work is based on "BTR 80" (https://sketchfab.com/3d-models/btr-80-004c8509e
 
 This work is based on "Abandoned Soviet BTR - 80" (https://sketchfab.com/3d-models/abandoned-soviet-btr-80-32145d6303e5487e9d92097b9845ef02) by GameDev Nick (https://sketchfab.com/GameDevNick) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-This work is based on "Ural 4320" (https://sketchfab.com/3d-models/ural-4320-f953c51a5dbc4a15949f4dcc0905c4e8) by Brout (https://sketchfab.com/davidbroutian) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+This work is based on "Ural 4320" (https://sketchfab.com/3d-models/ural-4320-f953c51a5dbc4a15949f4dcc0905c4e8) by Brout (https://sketchfab.com/davidbroutian) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/) The stronghold truck: without the awning and the sides, with a new cabin, mast and antenna.
 
 Изменения включают масштабирование, поворот, упаковку геометрии, атласы WebP, маркировку БТР и упрощение подбитой машины.
 
@@ -54,3 +54,13 @@ Rifle shots: The Free Firearm Sound Library, CC0 (https://opengameart.org/conten
 Reload sounds: Gun reload sounds, CC0 (https://opengameart.org/content/gun-reload-sounds), cut.
 
 HUD icons: the Sosnovka UI kit of this project; pistol, first-aid kit, armour, net, mute, statistics and full screen were drawn by Codex to match.
+Medals: drawn by Codex for this project, source in source/icons/medals.svg.
+
+"Classic Laptop" by Poly Haven, CC0, https://polyhaven.com/a/classic_laptop, recoloured, with a drawn screen.
+"Barrel Stove", "Pot Enamel 01", "Old Military Crate", "Ammo Box", "Metal Jerrycan Green", "Vintage Radio Transceiver", "Folding Wooden Stool", "Modified Thermos" by Poly Haven, CC0, https://polyhaven.com, simplified.
+
+Footsteps, CC0, cut: "FL-Footsteps,Boot,Cowboy,Grass,Dirt,Scoffs2" by soundandmelodies (https://freesound.org/s/852318/); "Footsteps boots concrets" by YannSauvin (https://freesound.org/s/777607/); "Work boots on wood floor" by Stefan021 (https://freesound.org/s/798870/); "Metal Footsteps" by SoftDistortionFX (https://freesound.org/s/398937/).
+Wind: "Park ambiences" by Thimras, CC0 (https://opengameart.org/content/park-ambiences), looped.
+Birds: "Ambient Bird Sounds" by isaiah658, CC0 (https://opengameart.org/content/ambient-bird-sounds), looped.
+Surf: "Beach Ocean Waves" by jasinski, CC0 (https://opengameart.org/content/beach-ocean-waves), mixed into a loop.
+Crickets: "Crickets Ambient Noise" by Wolfgang_, CC0 (https://opengameart.org/content/crickets-ambient-noise-loopable), looped.

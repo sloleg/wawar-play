@@ -1,11 +1,11 @@
-import {accuracy, scatter, shot, bodyPoint} from '../aim.js'
-import {attackSurfaces, bearing, distance, enemies, forward, guns, roles, healing, healRadius, healCooldown, remoteFloor, respawnDelay, siegeRange, vec} from './rules.js'
+import {scatter, shot, bodyPoint} from '../aim.js'
+import {aiming, attackSurfaces, bearing, distance, enemies, fortBlast, forward, guns, headshot, roles, healing, healRadius, healCooldown, playerRespawn, respawnDelay, siegeRange, vec} from './rules.js'
 
 export function canAct(game, actor) {
   return game.winner === null && actor.hp > 0 && !actor.flight && !actor.launchAt
 }
 
-export function hurt(game, source, target, amount, weapon) {
+export function hurt(game, source, target, amount, weapon, part, blast) {
   if (game.winner !== null || target.team === source.team || !target.hp || game.time < target.shieldUntil) return
   const armor = Math.min(target.armor, amount)
   target.armor -= armor
@@ -15,11 +15,12 @@ export function hurt(game, source, target, amount, weapon) {
   if (target.hp) return
   source.kills++
   target.deaths++
-  target.returnAt = game.time + respawnDelay(target.deaths)
+  target.returnAt = game.time + (target === game.player ? Math.min(playerRespawn, respawnDelay(target.deaths)) : respawnDelay(target.deaths))
   target.flight = target.launchAt = null
+  target.blown = null
   target.speed = 0
   target.route = []
-  game.events.push({type: 'kill', source, target, weapon})
+  game.events.push({type: 'kill', source, target, weapon, part, blast, time: game.time, posthumous: source.hp === 0})
   if (target === game.player) {
     game.spectator = {
       pos: target.pos.clone().add(vec(0, 3.8, 0)), velocity: vec(),
@@ -38,7 +39,7 @@ function damageFort(game, source, team, amount, weapon) {
       fort.hurtAt = game.time
       if (!fort.net) {
         fort.brokenAt = game.time
-        game.events.push({type:'breach', team})
+        game.events.push({type:'breach', team, source})
       }
     } else if (source === game.player) {
       if (weapon === 'fpv' && game.replay) game.replay.intercepted = true
@@ -46,17 +47,14 @@ function damageFort(game, source, team, amount, weapon) {
     }
     return
   }
-  // A remote strike can soften a fort, but a ground push must finish it.
-  const close = game.units.some(u => u.team === source.team && u.hp && distance(u.pos, fort.pos) <= siegeRange)
-  const floor = close ? 0 : remoteFloor
-  amount = Math.max(0, Math.min(amount, fort.hp - floor))
-  if (!amount) return
+  amount = Math.min(amount, fort.hp)
   fort.hp -= amount
   fort.hurtAt = game.time
   source.damage += amount
+  if (weapon === 'fpv' && amount > 0) game.events.push({type: 'fortHit', team, source, weapon, amount})
   if (!fort.hp) {
     game.winner = source.team
-    game.events.push({type: 'destroy', point: fort.pos})
+    game.events.push({type: 'destroy', team, source, point: fort.pos})
   }
 }
 
@@ -76,15 +74,15 @@ export function fire(game, actor, target, aimed = false) {
   actor.fireAt = game.time + gun.interval
   actor.ammo[actor.weapon]--
   const from = actor.pos.clone().add(vec(0, actor.crouch ? 0.98 : 1.37, 0))
-  const spread = actor === game.player ? scatter(actor.weapon, {...actor, aimed}) : actor.spread
-  const {climb, most} = accuracy[actor.weapon]
+  const spread = actor === game.player ? scatter(actor.weapon, {...actor, aimed}, aiming[actor.weapon]) : actor.spread
+  const {climb, most} = aiming[actor.weapon]
   actor.bloom = Math.min(most, actor.bloom + climb)
   const hit = shot(attackSurfaces(game, actor), from, target, enemies(game, actor), spread, game.random, gun.range)
   game.events.push({type: 'shot', actor, from, aimed, target: target.clone(), ...hit})
-  if (hit.victim) hurt(game, actor, hit.victim, gun.damage, actor.weapon)
+  if (hit.victim) hurt(game, actor, hit.victim, gun.damage * (hit.part === 'head' ? headshot : 1), actor.weapon, hit.part)
   if (hit.base === 1 - actor.team) {
     if (distance(actor.pos, game.bases[hit.base].pos) <= siegeRange) {
-      damageFort(game, actor, hit.base, gun.damage, actor.weapon)
+      damageFort(game, actor, hit.base, game.bases[hit.base].net ? gun.damage : gun.fort, actor.weapon)
     } else if (actor === game.player) game.notice = 'Подойдите к опорнику на 15 м'
   }
   if (!actor.ammo[actor.weapon]) reload(game, actor)
@@ -95,17 +93,21 @@ export function explode(game, actor, point, kind) {
   const fpv = kind === 'fpv'
   const radius = fpv ? 5.6 : 4.7
   const power = fpv ? 210 : 160
-  game.events.push({type: 'blast', point, kind})
+  const blast = {type: 'blast', actor, point, kind}
+  game.events.push(blast)
   for (const victim of enemies(game, actor)) {
     const center = bodyPoint(victim)
     const d = center.distanceTo(point)
     if (d >= radius || game.nav.blocked(point, center)) continue
-    hurt(game, actor, victim, Math.round(power * Math.min(1, (radius - d) / (radius * 0.78))), kind)
+    const alive = victim.hp > 0
+    hurt(game, actor, victim, Math.round(power * Math.min(1, (radius - d) / (radius * 0.78))), kind, undefined, blast)
+    // the model throws the body away from here
+    if (alive && !victim.hp) victim.blown = {x: point.x, z: point.z}
   }
   const fort = game.bases[1 - actor.team]
   const wall = attackSurfaces(game, actor).firstHit(point, fort.pos)
   if (wall?.base === fort.team && wall.t * point.distanceTo(fort.pos) < radius * 0.7) {
-    damageFort(game, actor, fort.team, fpv ? 370 : 185, kind)
+    damageFort(game, actor, fort.team, fortBlast[kind], kind)
   }
 }
 
@@ -137,7 +139,7 @@ export function placeMine(game, actor) {
 }
 
 export function throwGrenade(game, actor, point) {
-  if (!canAct(game, actor) || actor.role !== 'heavy' || !actor.grenades || game.time < actor.useAt) return
+  if (!canAct(game, actor) || !actor.grenades || game.time < actor.useAt) return
   actor.grenades--
   actor.useAt = game.time + 1.2
   // The arm swings first, then the grenade leaves the hand.

@@ -1,6 +1,7 @@
 // Both modes trace the actual camera pixel first, then check the line from
 // the weapon. This keeps the reticle accurate even for an offset camera.
 import {Box3, Ray, Vector3} from './three.js'
+import {hitSoldier} from './zones.js'
 
 const point = new Vector3()
 const box = new Box3()
@@ -19,7 +20,7 @@ export function bodyPoint(unit) {
 export function traceSegment(nav, from, to, targets, radius = 0) {
   const wall = nav.firstHit(from, to, radius)
   let t = wall?.t ?? 1
-  let victim = null
+  let victim = null, part
   let base = wall?.base
   if (!nav.land && to.y < 0 && from.y >= 0) {
     const floor = from.y / (from.y - to.y)
@@ -33,6 +34,17 @@ export function traceSegment(nav, from, to, targets, radius = 0) {
   if (length) {
     const ray = new Ray(from, delta.normalize())
     for (const unit of targets) {
+      // A bullet looks for the body itself. A drone (radius) still goes off near a soldier.
+      if (unit.zoned && !radius) {
+        const hit = hitSoldier(from, ray.direction, length * t, unit)
+        if (hit) {
+          t = hit.t / length
+          victim = unit
+          part = hit.part
+          base = undefined
+        }
+        continue
+      }
       const {x, y, z} = unit.pos
       const w = (unit.drone ? 0.33 : 0.32) + radius
       box.min.set(x - w, y - (unit.drone ? w : radius), z - w)
@@ -43,11 +55,12 @@ export function traceSegment(nav, from, to, targets, radius = 0) {
       if (fraction <= t) {
         t = fraction
         victim = unit
+        part = undefined
         base = undefined
       }
     }
   }
-  return {point: from.clone().lerp(to, t), victim, base, blocked: t < 1 || !!victim || !!wall}
+  return {point: from.clone().lerp(to, t), victim, part, base, blocked: t < 1 || !!victim || !!wall}
 }
 
 // `skip` metres right in front of the camera are ignored: that is what stands
@@ -68,8 +81,8 @@ export const accuracy = {
 }
 
 // The spread in radians. Wider on the move, in the air and in a long burst.
-export function scatter(weapon, {speed = 0, aimed = false, crouch = false, airborne = false, bloom = 0}) {
-  const g = accuracy[weapon], run = Math.min(1, speed / 4.1)
+export function scatter(weapon, {speed = 0, aimed = false, crouch = false, airborne = false, bloom = 0}, g = accuracy[weapon]) {
+  const run = Math.min(1, speed / 4.1)
   const degrees = aimed
     ? g.sight + 0.35 * run + (airborne ? 1.5 : 0) + bloom * 0.14
     : g.hip + g.run * run + (airborne ? 3 : 0) + bloom
@@ -94,7 +107,7 @@ export function shot(nav, from, target, targets, spread = 0, random = Math.rando
     direction.addScaledVector(right, Math.cos(angle) * radius)
       .addScaledVector(up, Math.sin(angle) * radius).normalize()
   }
-  // Cross the selected face by a few millimetres, avoiding misses due to rounding.
-  const end = from.clone().addScaledVector(direction, Math.min(range, distance + 0.01))
+  // Go a little beyond the chosen point: a body is round, and a round beside the centre meets it later.
+  const end = from.clone().addScaledVector(direction, Math.min(range, distance + 0.5))
   return traceSegment(nav, from, end, targets)
 }
