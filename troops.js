@@ -26,15 +26,15 @@ export async function loadTroops(mobile){
   if(q.j!==undefined){g.setAttribute('skinIndex',attr(q.j,q.v,Uint8Array,4));g.setAttribute('skinWeight',attr(q.w,q.v,Uint8Array,4,true))}
   g.setIndex(attr(q.x,q.i,Uint16Array,1));g.boundingSphere=new T.Sphere(new T.Vector3(0,.95,0),1.7);return g
  };
- const guns={},clips={},m=meta.man,N=m.joints.length,hip=m.joints[0].p[1];
+ const guns={},clips={},m=meta.man,hip=m.joints[0].p[1];
  // glTF textures start at the top, Blender's coordinates at the bottom
  const parts=m.parts.map(q=>{const g=geometry(q),uv=g.attributes.uv;if(q.m!=='band'&&q.m!=='hair')for(let i=0;i<uv.count;i++)uv.setY(i,1-uv.getY(i));return {geo:g,mat:q.m,who:q.who}});
- const man={parts,joints:m.joints,hip};
+ const man={parts,joints:m.joints,hip},own=meta.clipJoints,M=own.length;
  for(const [k,c] of Object.entries(meta.clips)){
-  const loop=c.loop,F=c.n+(loop?1:0),times=Float32Array.from({length:F},(_,i)=>i/30),Q=new Int16Array(bin,c.q,c.n*N*4),H=new Float32Array(bin,c.h,c.n*3),tracks=[];
-  for(let j=0;j<N;j++){
-   if(k==='reload'&&!/Spine1|Neck|Head|Shoulder|Arm|Hand/.test(m.joints[j].n))continue; // the legs keep walking
-   const v=new Float32Array(F*4);for(let i=0;i<F;i++)for(let e=0;e<4;e++)v[i*4+e]=Q[((i%c.n)*N+j)*4+e]/32767;tracks.push(new T.QuaternionKeyframeTrack(m.joints[j].n+'.quaternion',times,v))
+  const loop=c.loop,F=c.n+(loop?1:0),times=Float32Array.from({length:F},(_,i)=>i/30),Q=new Int16Array(bin,c.q,c.n*M*4),H=new Float32Array(bin,c.h,c.n*3),tracks=[];
+  for(let j=0;j<M;j++){
+   if(k==='reload'&&!/Spine1|Neck|Head|Shoulder|Arm|Hand/.test(own[j]))continue; // the legs keep walking
+   const v=new Float32Array(F*4);for(let i=0;i<F;i++)for(let e=0;e<4;e++)v[i*4+e]=Q[((i%c.n)*M+j)*4+e]/32767;tracks.push(new T.QuaternionKeyframeTrack(own[j]+'.quaternion',times,v))
   }
   if(k!=='reload')tracks.push(new T.VectorKeyframeTrack('Hips.position',times,Float32Array.from({length:F*3},(_,i)=>H[i%(c.n*3)])));
   clips[k]=new T.AnimationClip(k,(F-1)/30,tracks);clips[k].stride=c.stride

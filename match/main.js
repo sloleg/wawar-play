@@ -120,8 +120,8 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 }
 
-function start(role, timeOfDay) {
-  const game = createBattle(world, role)
+function start(role, timeOfDay, mode) {
+  const game = createBattle(world, role, Math.random, mode)
   period = timeOfDay
   setLighting(view, scene, screen, timeOfDay, game.north)
   models = world.models ??= buildModels(world.root, view.gpu, game, world.forts)

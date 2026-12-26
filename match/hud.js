@@ -2,9 +2,62 @@ import {drawTransmission} from '../transmission.js'
 import {instruments} from './instruments.js'
 import {bodyPoint, crosshair, scatter} from '../aim.js'
 import {drawHearing} from './hearing.js'
+import {border, objective} from './front.js'
 import {aiming, netHealth, roles, teams, clamp, distance, vec} from './rules.js'
 
 let spread = 14
+
+// The edge of a zone on the ground, found once for every point.
+const rims = new WeakMap()
+function rim(game, point) {
+  if (!rims.has(point)) rims.set(point, Array.from({length: 49}, (_, i) => {
+    const a = i / 24 * Math.PI, x = point.pos.x + Math.cos(a) * game.front.radius, z = point.pos.z + Math.sin(a) * game.front.radius
+    return vec(x, game.nav.ground(x, z) + 0.12, z)
+  }))
+  return rims.get(point)
+}
+
+// Only the point to take and the point to hold are marked, the map shows all three.
+// `taken` lists the label of the stronghold: on the farm everything stands in one line.
+function drawPoints(ctx, game, origin, project, w, top, bottom, taken) {
+  for (const point of [objective(game.front, 0), border(game.front, 0)]) {
+    if (!point) continue
+    const color = teams[point.owner]?.color ?? '#f1e7d2', d = distance(origin, point.pos)
+    if (d < 60) {
+      ctx.beginPath()
+      let last = null
+      for (const p of rim(game, point)) {
+        const q = project(p)
+        if (q) last ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)
+        last = q
+      }
+      ctx.strokeStyle = color + '90'
+      ctx.lineWidth = 2
+      ctx.stroke()
+    }
+    const label = d > game.front.radius && project(point.pos.clone().add(vec(0, 4, 0)))
+    if (!label) continue
+    const free = ([x, y]) => !taken.some(t => Math.abs(t.x - x) < t.w + 18 && Math.abs(t.y - y) < t.h + 26)
+    const places = [[0, 0], [0, -56], [76, 0], [-76, 0], [0, 56], [0, 112]]
+      .map(([dx, dy]) => [clamp(label.x + dx, 24, w - 24), clamp(label.y + dy, top, bottom)])
+    const [x, y] = places.find(free) ?? places[0]
+    taken.push({x, y, w: 18, h: 26})
+    ctx.fillStyle = '#141312d6'
+    ctx.fillRect(x - 13, y - 13, 26, 26)
+    if (point.by !== null) {
+      ctx.fillStyle = teams[point.by].color + '90'
+      ctx.fillRect(x - 13, y + 13 - 26 * point.taken, 26, 26 * point.taken)
+    }
+    ctx.strokeStyle = point.contested ? '#eda330' : color
+    ctx.strokeRect(x - 13, y - 13, 26, 26)
+    ctx.fillStyle = color
+    ctx.font = '700 16px Inter'
+    ctx.fillText(point.name, x, y + 6)
+    ctx.font = '700 11px Inter'
+    ctx.fillText(point.contested ? 'Бой' : Math.round(d) + ' м', x, y + 27)
+  }
+  ctx.font = '700 12px Inter'
+}
 
 export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1, heard = [], headTime = -1) {
   if (game.replay || game.winner !== null) return
@@ -25,10 +78,12 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1, 
   ctx.shadowBlur = 4
   const base = game.bases[1]
   const point = !player.flight && project(base.pos.clone().add(vec(0, 3.2, 0)))
+  const labels = []
   if (point) {
     const x = clamp(point.x, 62, w - 62)
     const belowScore = w <= 720 || h <= 620 ? 93 : 119
     const y = clamp(point.y - 36, airborne ? 120 : belowScore, h - 126)
+    labels.push({x, y: y - 10, w: 53, h: 26})
     ctx.fillStyle = '#141312d6'
     ctx.fillRect(x - 53, y - 34, 106, 40)
     ctx.fillStyle = teams[1].color
@@ -53,6 +108,7 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1, 
     ctx.lineTo(x, y + 15)
     ctx.fill()
   }
+  if (game.front && !player.flight) drawPoints(ctx, game, origin, project, w, w <= 720 || h <= 620 ? 110 : 136, h - 150, labels)
   // The nearest soldier keeps the name, one that would cover it goes without.
   const named = []
   for (const actor of [...game.units].sort((a, b) => distance(origin, a.pos) - distance(origin, b.pos))) {

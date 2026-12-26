@@ -2,6 +2,7 @@ import {bodyPoint} from '../aim.js'
 import {bearing, distance, enemies, guns, pace, vec} from './rules.js'
 import {fire, heal, placeMine, throwGrenade} from './combat.js'
 import {launch, updateFlight} from './flight.js'
+import {errand} from './front.js'
 
 // Bots only plan from visible contacts and the last place they saw an enemy.
 function perceive(game, bot) {
@@ -103,8 +104,11 @@ function plan(game, bot) {
     return route(game, bot, target)
   }
   if (bot.memory?.until > game.time) return route(game, bot, bot.memory.pos)
-  // A long way home: whoever is nearer to their own fort goes back to save it
-  if (game.lanes && game.time - home.hurtAt < 8 && distance(bot.pos, home.pos) < Math.min(d, 95)) {
+  // A long way home: whoever is nearer to their own fort goes back to save it.
+  // With points to hold only the nearest one leaves the line.
+  const away = distance(bot.pos, home.pos)
+  const free = game.front ? !allies.some(u => u !== game.player && !u.flight && !u.launchAt && distance(u.pos, home.pos) < away) : game.lanes
+  if (free && game.time - home.hurtAt < 8 && away < Math.min(d, 95)) {
     bot.stance = 'defend'
     return route(game, bot, home.pos)
   }
@@ -122,6 +126,8 @@ function plan(game, bot) {
     placeMine(game, bot)
     bot.mineAt = game.time + 6
   }
+  const post = game.front && errand(game, bot)
+  if (post) return route(game, bot, post)
   if ((bot.role === 'fox' || bot.role === 'pilot') && escort && d > 17) {
     const offset = bot.role === 'pilot' ? 6 : 3
     if (game.lanes) {

@@ -153,6 +153,32 @@ export function navigator3D(obstacles,{limit:L=47,half:H=78,open=null,reach=Infi
   }
   return y
  }
+ // What stands before a soldier who wants to get over it: how far its face is, how high its top is above
+ // his feet and how thick it is, straight at that face; `after` is the ground behind it, `up`: he can only climb on it.
+ // Strongholds are not climbed.
+ function obstacle(p,yaw,v){
+  const far=v>5?2.6:v>2.2?2.1:v>1?1.5:1,near=boxes.filter(b=>Math.hypot(b.x-p.x,b.z-p.z)<Math.hypot(b.u,b.v)+6);
+  const spot=(d,a)=>[p.x-Math.sin(a)*d,p.z-Math.cos(a)*d];
+  const inside=(b,x,z,r=0)=>{const X=x-b.x,Z=z-b.z;return Math.abs(b.c*X-b.s*Z)<b.u+r&&Math.abs(b.s*X+b.c*Z)<b.v+r};
+  const hit=(d,a)=>{const [x,z]=spot(d,a);let best=null;for(const b of near)if(!b.shore&&b.low<p.y+1.9&&b.top>p.y+.4&&inside(b,x,z)&&(!best||b.top>best.top))best=b;return best};
+  let d=.1,b=null;
+  for(;d<far&&!(b=hit(d,yaw));d+=.04);
+  if(!b)return null;
+  const [x,z]=spot(d-.05,yaw),X=x-b.x,Z=z-b.z,U=b.c*X-b.s*Z,W=b.s*X+b.c*Z,side=Math.abs(U)-b.u>Math.abs(W)-b.v;
+  // the way straight into the face he meets
+  const nx=side?-Math.sign(U)*b.c:-Math.sign(W)*b.s,nz=side?Math.sign(U)*b.s:-Math.sign(W)*b.c,face=Math.atan2(-nx,-nz);
+  if(Math.cos(face-yaw)<.58)return null;
+  d=.1;while(d<far+.6&&!(b=hit(d,face)))d+=.03;
+  if(!b)return null;
+  let e=d,top=b.top,t;
+  for(;e<d+3&&(t=hit(e,face));e+=.05){if(t.base!=null)return null;if(e<d+.45)top=Math.max(top,t.top)}
+  const h=top-p.y,deep=e-d;
+  if(h<.42||h>2.2)return null;
+  const room=(at,y,wet)=>{const [x,z]=spot(at,face);return Math.max(Math.abs(x),Math.abs(z))<L-R&&(wet||!open||open(x,z))&&!near.some(b=>(b.shore?!wet:b.low<y+1.2&&b.top>y+.1)&&inside(b,x,z,.28))};
+  const after=support(...spot(e+.5,face),top)-p.y;
+  if((deep<1.15||deep<.3)&&h<1.35&&after<h-.35&&after>-1.5&&room(e+.5,p.y+after)&&(deep<.3||room(d+deep/2,top,true)))return {d,h,deep,yaw:face,after};
+  return deep>=.3&&room(d+.3,top,true)?{d,h,deep,yaw:face,after:h,up:true}:null
+ }
  // `lift` is given for a soldier who can jump: boxes that end below it do not stop him.
  function slide(x,z,dx,dz,lift=null){
   x=clamp(x,L-R);z=clamp(z,L-R);
@@ -230,5 +256,5 @@ export function navigator3D(obstacles,{limit:L=47,half:H=78,open=null,reach=Infi
   }
   return result
  }
- return {path,solid,slide,support,blocked,intersects,firstHit,ground,land,limit:L-.4}
+ return {path,solid,slide,support,obstacle,blocked,intersects,firstHit,ground,land,limit:L-.4}
 }

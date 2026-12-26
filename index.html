@@ -32,9 +32,10 @@
   </header>
   <section class="brief">
     <div class="eyebrow"><i></i> <span id="sector">ФЕРМА &nbsp; / &nbsp; СЕКТОР D4</span></div>
-    <h1>ШТУРМ</h1>
+    <h1 id="title">РУБЕЖ</h1>
     <div class="mode"><b id="size">4 × 4</b> <span></span> БОЙ С БОТАМИ</div>
-    <p>Сбейте сетку автоматом или гранатой и разрушьте северный опорник.</p>
+    <p id="aimText">Удерживайте большинство точек или уничтожьте вражеский опорник.</p>
+    <div id="modes" role="group" aria-label="Режим"></div>
     <div id="maps" role="group" aria-label="Карта"></div>
   </section>
   <section class="selection">
@@ -54,7 +55,7 @@
   <button id="map" aria-label="Карта"><canvas id="mini" width="300" height="300"></canvas><span>ФЕРМА <kbd>M</kbd></span></button>
   <div id="status">
     <div class="base"><strong><img src="ui-fort.webp" alt="">ЮГ</strong><b></b><i></i><small><em></em><span></span></small><i class="net"></i></div>
-    <time></time>
+    <div class="middle"><time></time><div id="front" aria-label="Точки и превосходство" hidden></div></div>
     <div class="base"><strong><img src="ui-fort.webp" alt="">СЕВЕР</strong><b></b><i></i><small><em></em><span></span></small><i class="net"></i></div>
   </div>
   <nav>

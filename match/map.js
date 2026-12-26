@@ -48,6 +48,21 @@ export function tacticalMap(world) {
     c.lineWidth = 0.4 * k
     c.textAlign = 'center'
     c.font = '700 2.5px Inter'
+    for (const p of game.front?.points ?? []) {
+      const color = teams[p.owner]?.color ?? '#f1e7d2'
+      c.save()
+      c.translate(p.pos.x, p.pos.z)
+      c.beginPath()
+      c.arc(0, 0, game.front.radius, 0, Math.PI * 2)
+      c.fillStyle = color + '38'
+      c.strokeStyle = color
+      c.fill()
+      c.stroke()
+      c.scale(k * turned * 1.6, k * turned * 1.6)
+      c.fillStyle = '#fff'
+      c.fillText(p.name, 0, 0.9)
+      c.restore()
+    }
     for (const base of game.bases) {
       const {x,z} = base.pos
       c.fillStyle = teams[base.team].color

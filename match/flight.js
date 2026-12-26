@@ -40,7 +40,7 @@ function record(game, flight) {
     units: game.units.map(u => ({
       pos: u.pos.clone(), yaw: u.yaw, hp: u.hp, crouch: u.crouch, weapon: u.weapon,
       heading: u.heading, speed: u.speed, sprint: u.sprint, steady: u.steady, shotAt: u.shotAt,
-      pitch: u.pitch, leap: u.leap, jt: u.jt
+      pitch: u.pitch, leap: u.leap, jt: u.jt, act: u.act && {...u.act}
     }))
   })
   while (history.length > 2 && game.time - history[1].time > 1.65) history.shift()

@@ -65,7 +65,6 @@ export const matchTime = 15 * 60
 export const fortHealth = 5600
 export const netHealth = guns.rifle.damage * 8
 export const netSize = {w: 11, d: 8.6, h: 5.6}
-export const siegeRange = 15
 export {flightTime} from '../fpv.js'
 export const healCooldown = 60
 export const healing = 65

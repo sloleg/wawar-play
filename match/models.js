@@ -227,6 +227,7 @@ export function buildModels(scene, gpu, game, places = forts) {
       model.pitch = steady ? pose.pitch : 0
       model.leap = hp ? pose.leap : null
       model.jt = pose.jt
+      model.act = hp ? pose.act : null
       model.arming = !frame && actor === match.player && actor.throwing
       // Even if the shoulder camera hides the player, keep the rig in sync.
       // The top of a box is flat, whatever the hill under it.

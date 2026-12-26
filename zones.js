@@ -3,15 +3,17 @@
 // The battle runs without models, so the stance comes from the state of the unit alone.
 import {Vector3} from './three.js'
 
-// Centre of the head: standing with the weapon up, the same on the move, at ease, running, sprinting,
-// crouched, and crouched on the move with the weapon up and down.
+// Centre of the head: standing with the weapon up, at ease, running, sprinting, crouched, crouched on the move with the weapon down.
+// On the move with the weapon up the body bows its own way for each of the eight courses: ahead, ahead and to the left, to the left...
 const heads = {
-  rifle: {aim: [0.16, 1.58, -0.01], move: [0.18, 1.58, -0.08], idle: [0.05, 1.62, -0.01], run: [0.03, 1.61, -0.19],
-    sprint: [-0.01, 1.47, -0.32], crouch: [0.13, 1.17, -0.16], sneak: [0.12, 1.34, -0.35], creep: [0.2, 1.24, -0.36]},
-  pistol: {aim: [0, 1.62, -0.05], move: [0.04, 1.61, -0.11], idle: [-0.04, 1.63, 0.03], run: [-0.02, 1.61, -0.18],
-    sprint: [0.04, 1.49, -0.28], crouch: [-0.01, 1.26, -0.03], sneak: [0, 1.44, -0.24], creep: [-0.01, 1.46, 0.02]}
+  rifle: {aim: [0.09, 1.59, -0.03], idle: [0.06, 1.62, -0.02], run: [0.13, 1.51, -0.21], sprint: [-0.01, 1.48, -0.35], crouch: [0.08, 1.19, -0.15], creep: [0.17, 1.28, -0.35],
+    move: [[0.13, 1.51, -0.19], [0.01, 1.56, -0.16], [0.18, 1.61, -0.1], [0.05, 1.59, 0.01], [0.08, 1.59, 0.01], [0.04, 1.61, -0.06], [0.21, 1.55, -0.09], [0.16, 1.59, -0.16]],
+    sneak: [[0.16, 1.29, -0.33], [-0.04, 1.3, -0.3], [0.32, 1.28, -0.16], [0.25, 1.31, -0.25], [0.16, 1.32, -0.3], [-0.01, 1.3, -0.3], [0.32, 1.28, -0.16], [0.21, 1.3, -0.24]]},
+  pistol: {aim: [-0.02, 1.62, -0.07], idle: [0.03, 1.62, -0.13], run: [0.04, 1.6, -0.22], sprint: [0.04, 1.55, -0.22], crouch: [0, 1.26, -0.06], creep: [0.09, 1.42, -0.14],
+    move: [[0.01, 1.56, -0.15], [0.03, 1.58, -0.1], [0.02, 1.64, -0.14], [0, 1.59, -0.13], [0.02, 1.59, -0.13], [0.03, 1.61, -0.1], [0.03, 1.58, -0.14], [0.03, 1.62, -0.15]],
+    sneak: [[0.05, 1.44, -0.1], [0.04, 1.43, -0.07], [0.05, 1.43, -0.08], [0.06, 1.42, -0.11], [0.04, 1.44, -0.1], [0.06, 1.44, -0.08], [0.05, 1.42, -0.09], [0.05, 1.43, -0.1]]}
 }
-const hips = {aim: 0.9, move: 0.9, idle: 0.9, run: 0.91, sprint: 0.84, crouch: 0.54, sneak: 0.72}
+const hips = {aim: 0.9, move: 0.91, idle: 0.9, run: 0.88, sprint: 0.86, crouch: 0.54, sneak: 0.71}
 export const reach = {head: 0.155, body: 0.235, arms: 0.13, legs: 0.13}
 // Legs as segments between the hips and the ground, one foot ahead of the other.
 const planted = [[[0, 0.84, -0.03], [0, 0.45, -0.26]], [[0, 0.45, -0.28], [-0.03, 0.12, -0.33]],
@@ -29,13 +31,13 @@ export function stance(u) {
 // Capsules in world axes: {part, a, b, r}. The head comes first.
 export function hitZones(u) {
   const kind = stance(u), rifle = u.weapon === 'rifle', aimed = kind === 'sneak' && u.steady
-  const [hx, hy_, hz_] = heads[rifle ? 'rifle' : 'pistol'][kind === 'sneak' && !aimed ? 'creep' : kind]
+  const place = heads[rifle ? 'rifle' : 'pistol'][kind === 'sneak' && !aimed ? 'creep' : kind]
   const wide = u.role === 'heavy' ? 1.13 : u.role === 'fox' ? 0.945 : 1, tall = u.role === 'heavy' ? 1.04 : wide
   const s = Math.sin(u.yaw), c = Math.cos(u.yaw)
   // Which way the soldier walks in his own axes: the legs swing along it.
   const way = (u.heading ?? u.yaw) - u.yaw, wx = -Math.sin(way), wz = -Math.cos(way)
-  // With the weapon up he bows more on the way ahead than on the way back.
-  const hy = hy_ + (aimed ? 0.05 * wz : 0), hz = hz_ + (aimed ? 0.09 * wz : 0)
+  const turn = ((way / Math.PI * 4) % 8 + 8) % 8, i = Math.floor(turn), part = turn - i
+  const [hx, hy, hz] = place[0].length ? place[i].map((v, e) => v * (1 - part) + place[(i + 1) % 8][e] * part) : place
   const at = (x, y, z) => new Vector3(u.pos.x + (x * c + z * s) * wide, u.pos.y + y * tall, u.pos.z + (z * c - x * s) * wide)
   // In the air the legs are drawn up and the back straightens.
   const air = u.airborne ? 1 : 0

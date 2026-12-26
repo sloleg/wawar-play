@@ -31,7 +31,8 @@ async function farm(gpu) {
   return Object.assign(world, {root, forts, footing, 
     // Where bots go: along the road, round by the western or by the eastern yards. The way round
     // is open more often, so the strongholds here are stronger and a battle still lasts 15 minutes.
-    flanks: [3, -24, 3, 30], fortHealth: 9800, half: 50, plants: root.userData.flora})
+    flanks: [3, -24, 3, 30], fortHealth: 9800, half: 50,
+    points: {radius: 7, list: [{x: 0, z: 18}, {x: 0, z: 0}, {x: 0, z: -18}]}, plants: root.userData.flora})
 }
 
 export async function island() {
@@ -65,6 +66,9 @@ export async function island() {
     start: {x: sx, z: sz}, lanes: plan.lanes, rally: plan.rally, cruise: kit.land ? 24 : 19,
     // The plan is stored turned by 180 degrees: its north looks along +z.
     // With a way through the panel yard more drones get through: a stronger hull keeps the 15 minutes.
+    // The board house, the panel yard and the grove: A and C are equally far from the landing
+    // of their side, B is as far from both. The northern farm is too close to the landing.
+    points: {radius: 12, list: [{x: -2, z: -35}, {x: -40, z: -15}, {x: -15, z: 30}]},
     fortHealth: 6600, half: 125, flip: true, far: 330, follow: true, focus,
     plants: camera => kit.update(camera, focus, performance.now() / 1000),
     paint(pen) {

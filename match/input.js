@@ -5,7 +5,7 @@ import {chooseRole} from './battle.js'
 export function controls(screen, rig, ui) {
   const keys = new Set()
   let drag, firstShot, aim = false, held = false, pressed = false, cancel = false
-  let crouch = false, run = false, item, reload = false, jump = false, lift = 0, wasCaptured = false
+  let crouch = false, run = false, item, reload = false, jump = false, slide = false, lift = 0, wasCaptured = false
   let stick = {x: 0, y: 0}
   const $ = id => document.getElementById(id)
   const game = () => ui.game
@@ -36,7 +36,7 @@ export function controls(screen, rig, ui) {
     if (game()) game().player.pendingShot = null
     keys.clear()
     releaseAim()
-    held = pressed = cancel = crouch = run = reload = jump = false
+    held = pressed = cancel = crouch = run = reload = jump = slide = false
     item = drag = firstShot = null
     stick = {x: 0, y: 0}
     lift = 0
@@ -122,7 +122,12 @@ export function controls(screen, rig, ui) {
       escape()
     }
     if (code === 'KeyN') $('sound').click()
-    if (code === 'KeyC' && ground()) crouch = !crouch
+    if (code === 'KeyC' && ground()) {
+      if (game().player.sprint) {
+        slide = true
+        crouch = false
+      } else crouch = !crouch
+    }
     if (code === 'KeyR' && ground()) reload = true
     if (code === 'Space' && ground()) {
       if (crouch) crouch = false
@@ -214,7 +219,7 @@ export function controls(screen, rig, ui) {
       forward: key('KeyW') - key('KeyS') - stick.y,
       side: key('KeyD') - key('KeyA') + stick.x,
       up: key('KeyR') - key('KeyF') + lift,
-      yaw: rig.ground.yaw, pitch: rig.ground.pitch, aimed: aim, jump, run: run || key('ShiftLeft') || key('ShiftRight'),
+      yaw: rig.ground.yaw, pitch: rig.ground.pitch, aimed: aim, jump, slide, run: run || key('ShiftLeft') || key('ShiftRight'),
       item, crouch, reload, cancel, pressed, fire: held || pressed, detonate: pressed
     }
     if (firstShot) Object.assign(input, firstShot)
@@ -224,7 +229,7 @@ export function controls(screen, rig, ui) {
     }
     firstShot = null
     item = null
-    reload = pressed = cancel = jump = false
+    reload = pressed = cancel = jump = slide = false
     return input
   }
 

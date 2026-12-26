@@ -1,9 +1,11 @@
 import {facing, startFall, startJump, turn, updateJump} from '../motion.js'
 import {obstacleBox} from '../path3.js'
+import {beginPass, beginSlide, stepPass, stepSlide} from '../vault.js'
 import {roles, pace, recovery, matchTime, squad, teams, guns, forts, fortHealth, netHealth, netSize, bearing, distance, vec, forward} from './rules.js'
 import {fire, heal, reload, placeMine, throwGrenade, updateExplosives} from './combat.js'
 import {fly, launch, updateFlight} from './flight.js'
 import {updateBot} from './ai.js'
+import {createFront, updateFront} from './front.js'
 
 // While the player waits to return, another role may be chosen for the next life.
 export function chooseRole(game, role) {
@@ -21,7 +23,7 @@ function spawn(game, unit) {
   const kit = roles[unit.role]
   Object.assign(unit, {
     pos, floor: pos.y, yaw: turn, speed: 0, drive: vec(), heading: turn,
-    look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, airborne: false, raised: false, held: false, steady: false, zoned: true, pendingShot: null,
+    look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, act: null, overUntil: 0, airborne: false, raised: false, held: false, steady: false, zoned: true, pendingShot: null,
     hp: kit.health, armor: kit.armor, weapon: kit.items[0],
     ammo: {rifle: guns.rifle.size, pistol: guns.pistol.size}, reloadAt: 0,
     mines: 2, grenades: kit.grenades ?? 0, useAt: 0, fireAt: 0, shieldUntil: game.time + 2.5,
@@ -34,7 +36,8 @@ function spawn(game, unit) {
   game.events.push({type: 'spawn', actor: unit})
 }
 
-export function createBattle(world, role, random = Math.random) {
+// mode 'front' adds the points of the map, without it the battle is a plain storm.
+export function createBattle(world, role, random = Math.random, mode = 'storm') {
   const full = world.fortHealth ?? fortHealth
   const bases = (world.forts ?? forts).map(b => ({
     team: b.base, turn: b.turn, pos: vec(b.x, 1.5 + (b.y ?? 0), b.z), hp: full, full, hurtAt: -10,
@@ -43,6 +46,7 @@ export function createBattle(world, role, random = Math.random) {
   const game = {
     bases, nav: world.nav, barriers: world.barriers, random, units: [], time: 0, winner: null,
     grenades: [], mines: [], events: [], replay: null, spectator: null,
+    mode, front: mode === 'front' ? createFront(world.points, world.nav.ground) : null,
     north: world.flip ? Math.PI : 0, lanes: world.lanes, flanks: world.flanks, cruise: world.cruise ?? 8
   }
   const start = world.start ?? {x: 0, z: 31}
@@ -100,8 +104,51 @@ function move(game, actor, direction, length, dt) {
   p.set(to.x, actor.airborne ? Math.max(p.y, ground) : floor, to.z)
 }
 
+// Every crossing begins at this distance and goes at one tempo; asked for earlier, it waits for its place.
+const reachOver = 1.35
+
+// Space: over what stands ahead or up on it. Only without anything there it is a jump.
+function crossing(game, player, input) {
+  if (player.leap || player.airborne || player.crouch) return false
+  const course = player.speed > 1 ? player.heading : player.yaw, ob = game.nav.obstacle?.(player.pos, course, player.speed)
+  if (!ob) player.overUntil = 0
+  else if (ob.d > reachOver) player.overUntil ||= game.time + 0.6
+  else {
+    player.act = Object.assign(beginPass(ob, player.pos), {speed: player.speed})
+    player.overUntil = 0
+  }
+  return !!ob
+}
+
+// On the way over an obstacle or in a slide both hands and the course are taken.
+function acting(game, player, dt) {
+  const act = player.act, p = player.pos, {x, z} = p
+  Object.assign(player, {look: null, lookUntil: 0, pendingShot: null, throwing: false, aimed: false, reloadAt: 0, pitch: 0})
+  let done
+  if (act.slide) {
+    const way = stepSlide(act, dt)
+    if (way) move(game, player, forward(act.yaw), way, dt)
+    done = way === null || player.airborne || player.speed < 1.2
+    player.crouch = !done
+  } else {
+    done = stepPass(act, dt, p)
+    player.speed = Math.hypot(p.x - x, p.z - z) / dt
+    player.heading = act.yaw
+    player.floor = p.y
+    if (done) {
+      player.floor = p.y = game.nav.support(p.x, p.z, p.y + 0.18, 0.28)
+      player.raised = p.y > game.nav.ground(p.x, p.z) + 0.02
+      player.speed = act.up ? 1 : Math.max(3, act.speed)
+    }
+  }
+  if (!done) return
+  player.drive = forward(act.yaw).multiplyScalar(player.speed)
+  player.act = null
+}
+
 function control(game, player, input, dt) {
   if (player.flight || player.launchAt) return updateFlight(game, player, input, dt)
+  if (player.act) return acting(game, player, dt)
   const {yaw = 0, aimed, item} = input
   if (item || aimed || input.cancel || input.reload) player.pendingShot = null
   const target = input.fire ? input.target : player.pendingShot
@@ -122,7 +169,10 @@ function control(game, player, input, dt) {
   if (input.reload) reload(game, player)
   const dir = forward(yaw).multiplyScalar(input.forward || 0)
     .addScaledVector(forward(yaw - Math.PI / 2), input.side || 0).clampLength(0, 1)
-  if (input.jump && !player.crouch) startJump(player, player.speed, player.sprint)
+  if (input.jump && !player.crouch && !crossing(game, player, input)) startJump(player, player.speed, player.sprint)
+  else if (player.overUntil) game.time < player.overUntil ? crossing(game, player, input) : player.overUntil = 0
+  if (input.slide && player.sprint && !player.leap && player.speed > 4.6) player.act = Object.assign(beginSlide(), {yaw: player.heading, speed: player.speed})
+  if (player.act) return acting(game, player, dt)
   // A shot breaks the run at once, and it goes on shortly after the trigger is released.
   if (target && !player.throwing && !player.reloadAt) player.runAt = game.time + 0.25
   player.sprint = !!(input.run && !aimed && game.time >= player.runAt && dir.lengthSq())
@@ -179,6 +229,7 @@ export function advance(game, input, dt) {
     // Recoil settles once the burst is over.
     if (game.time > actor.fireAt + 0.04) actor.bloom *= Math.exp(-5 * dt)
     if (!actor.hp) {
+      actor.act = null
       if (game.time >= actor.returnAt) spawn(game, actor)
       continue
     }
@@ -198,7 +249,10 @@ export function advance(game, input, dt) {
     if (game.winner !== null || game.replay) return
   }
   updateExplosives(game, dt)
-  if (game.winner === null && game.time >= matchTime) game.winner = leader(game)
+  // A stronghold that fell in this step has already decided the battle.
+  if (game.winner !== null) return
+  if (game.front) updateFront(game, dt)
+  else if (game.time >= matchTime) game.winner = leader(game)
 }
 
 // Time is up: the stronghold in better shape wins, then the whole net, then the kills.

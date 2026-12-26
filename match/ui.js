@@ -1,9 +1,10 @@
 import {achievements, career, matchMedals, medals} from './medals.js'
 import {remaining} from '../fpv.js'
 import {updateSignal} from '../transmission.js'
-import {roles, guns, teams, matchTime, netHealth, distance, siegeRange} from './rules.js'
+import {roles, guns, teams, matchTime, netHealth, distance} from './rules.js'
 import {tacticalMap} from './map.js'
 import {maps} from './worlds.js'
+import {draw, front, held, inside, modes, objective} from './front.js'
 
 export const $ = id => document.getElementById(id)
 const svg = name => '<svg><use href="#' + name + '"/></svg>'
@@ -32,6 +33,37 @@ function standings(game) {
 const profile = career()
 const badge = id => '<img alt="" src="medal-' + id + '.webp">'
 const ranks = ['Бронза', 'Серебро', 'Золото']
+const share = (game, team) => Math.floor(game.front.score[team]) + '%'
+
+// Why a battle for the points is over while both strongholds stand.
+function outcome(g) {
+  const {score} = g.front, by = g.winner
+  if (by !== draw && score[by] >= 100) return (by ? 'Север' : 'Юг') + ' набрал 100% превосходства за ' + clock(g.time)
+  const tail = by === draw ? 'Превосходство и прочность опорников равны' : 'Превосходство: Юг ' + share(g, 0) + ', Север ' + share(g, 1) +
+    (Math.abs(score[0] - score[1]) > 1e-6 ? '' : '. Прочность опорников: Юг ' + strength(g, 0) + ', Север ' + strength(g, 1))
+  return 'Время вышло. ' + tail
+}
+
+const sides = ['south', 'north']
+// Two scales of superiority with the points between them.
+function frontline(g) {
+  const {points, score} = g.front, goal = objective(g.front, 0)
+  const side = team => '<b class="' + sides[team] + '" title="Превосходство">' + share(g, team) + '</b>'
+  return '<div>' + side(0) + points.map(p => '<i class="' + (sides[p.owner] ?? 'nobody') + (p === goal ? ' goal' : '') + (p.contested ? ' contested' : '') +
+    '" style="--taken:' + Math.round(p.taken * 100) + '%;--by:var(--' + (p.by ? 'red' : 'blue') + ')">' + p.name + '</i>').join('') + side(1) + '</div>' +
+    '<u style="--south:' + score[0].toFixed(1) + '%;--north:' + score[1].toFixed(1) + '%"></u>'
+}
+
+// What goes on at the point the player stands in.
+function standing(g) {
+  const p = g.front.points.find(p => inside(g.front, p, g.player))
+  if (!p) return ''
+  const name = 'Точка ' + p.name + ' · '
+  if (p.contested) return name + 'Оспаривается'
+  if (p.by !== null) return name + (p.by ? 'Захватывает Север ' : 'Захват ') + Math.floor(p.taken * 100) + '%'
+  return name + (p.owner === 0 ? 'Удерживаем' : 'Сначала возьмите ' + objective(g.front, 0).name)
+}
+
 function progress(totals, before) {
   return Object.entries(achievements).map(([id, [title, icon, steps]]) => {
     const n = totals[id], old = before?.[id]
@@ -85,7 +117,27 @@ export function lobby(names = Object.keys(maps), load = async () => {}) {
     $('roles').appendChild(button)
     if (key === selected) button.click()
   }
-  let map = 'farm', loading = false
+  let mode = 'front', map = 'farm', loading = false
+  try { mode = localStorage.getItem('battle-mode') || mode } catch {}
+  if (!Object.hasOwn(modes, mode)) mode = 'front'
+  function chooseMode(key) {
+    mode = key
+    for (const child of $('modes').children) child.setAttribute('aria-pressed', child.dataset.mode === key)
+    $('title').textContent = modes[key].title.toUpperCase()
+    $('aimText').textContent = modes[key].brief
+  }
+  for (const [key, item] of Object.entries(modes)) {
+    const button = document.createElement('button')
+    button.dataset.mode = key
+    button.innerHTML = '<strong>' + item.title + '</strong>'
+    button.onclick = () => {
+      if (loading) return
+      chooseMode(key)
+      try { localStorage.setItem('battle-mode', key) } catch {}
+    }
+    $('modes').appendChild(button)
+  }
+  chooseMode(mode)
   try { map = localStorage.getItem('battle-map') || map } catch {}
   if (!names.includes(map)) map = 'farm'
   $('maps').hidden = names.length < 2
@@ -131,7 +183,7 @@ export function lobby(names = Object.keys(maps), load = async () => {}) {
         deploy(true)
         try {
           await load(map)
-          start(selected, $('lobby').dataset.period)
+          start(selected, $('lobby').dataset.period, mode)
         } catch (error) {
           console.error(error)
           $('description').textContent = 'Карта не загрузилась. Нажмите «В бой» ещё раз. ' + error.message
@@ -171,7 +223,8 @@ export function makeUI(world, rig, start) {
     $('hud').hidden = false
     feed.length = nextMap = nextScore = noticeUntil = 0
     equip(game.player)
-    game.notice = 'Сбейте сетку северного опорника'
+    $('front').hidden = !game.front
+    game.notice = game.front ? 'Захватите точку B в центре' : 'Сбейте сетку северного опорника'
     ui.clear()
     ui.capture(true)
   }
@@ -192,20 +245,23 @@ export function makeUI(world, rig, start) {
     const result = type === 'result'
     $('close').hidden = result
     $('resume').textContent = result ? 'Ещё бой' : 'Продолжить'
-    $('heading').textContent = result ? g.winner ? 'Поражение' : 'Победа' : type === 'map' ? place.title + ' · ' + place.sector : 'Штурм ' + g.units.length / 2 + ' × ' + g.units.length / 2
-    const brief = '<p>Сбейте сетку у северного опорника. Нужно восемь попаданий из АК-12 с расстояния до 15 м или взрыв гранаты рядом с сеткой.</p>' +
-      '<p>После этого атакуйте опорник с 15 м или направьте к нему FPV: дрон наносит основной урон. Бой длится до 15 минут, потом побеждает тот, чей опорник целее.</p><p>Дальность пистолета — ' + guns.pistol.range + ' м, автомата — ' + guns.rifle.range + ' м.</p>'
+    $('heading').textContent = result ? g.winner === draw ? 'Ничья' : g.winner ? 'Поражение' : 'Победа' : type === 'map' ? place.title + ' · ' + place.sector : modes[g.mode ?? 'storm'].title + ' ' + g.units.length / 2 + ' × ' + g.units.length / 2
+    const goal = g.front ? '<p>Точки A, B и C берутся по порядку: доступна только первая чужая от вашей стороны. Один боец берёт точку за ' + front.alone +
+      ' секунд, двое и больше — за ' + front.together + '. Две точки дают победу за ' + front.majority + ' минут, все три — за ' + front.all + '.</p>' : ''
+    const brief = goal + '<p>Сбейте сетку у северного опорника. Нужно восемь попаданий из АК-12 с расстояния до ' + guns.rifle.range + ' м или взрыв гранаты рядом с сеткой.</p>' +
+      '<p>После этого стреляйте по опорнику или направьте к нему FPV: дрон наносит основной урон. ' + (g.front ? 'Разрушенный опорник сразу решает бой. Через 15 минут побеждает тот, у кого больше превосходства.' :
+        'Бой длится до 15 минут, потом побеждает тот, чей опорник целее.') + '</p><p>Дальность пистолета — ' + guns.pistol.range + ' м, автомата — ' + guns.rifle.range + ' м.</p>'
     if (result) {
-      $('content').innerHTML = '<p>' + (g.bases[1 - g.winner].hp ? 'Время вышло. Прочность опорников: Юг ' + strength(g, 0) + ', Север ' + strength(g, 1) : (g.winner ? 'Южный' : 'Северный') + ' опорник разрушен за ' + clock(g.time)) + '.</p>' + summary(book) + standings(g)
+      $('content').innerHTML = '<p>' + (g.front && g.bases.every(b => b.hp) ? outcome(g) : g.bases[1 - g.winner].hp ? 'Время вышло. Прочность опорников: Юг ' + strength(g, 0) + ', Север ' + strength(g, 1) : (g.winner ? 'Южный' : 'Северный') + ' опорник разрушен за ' + clock(g.time)) + '.</p>' + summary(book) + standings(g)
     } else if (type === 'map') {
-      $('content').innerHTML = brief + '<canvas id="big" width="720" height="720"></canvas>'
+      $('content').innerHTML = (goal || brief) + '<canvas id="big" width="720" height="720"></canvas>'
       map($('big'), g, rig.controller(g), true)
     } else {
       const rows = mobile ? [
         ['Слева', 'Движение'], ['Свайп', 'Обзор'], ['Малый прицел', 'Прицелиться'],
         ['Большой прицел', 'Огонь / подрыв'], ['Взлёт / снижение и посадка', '+ / −']
       ] : [
-        ['Движение / бег', 'WASD / Shift'], ['Присесть', 'C'], ['Прыжок', 'Пробел'], ['Обзор', 'Мышь / стрелки'], ['Дальность камеры', 'Колесо'],
+        ['Движение / бег', 'WASD / Shift'], ['Присесть / подкат на бегу', 'C'], ['Прыжок / через препятствие', 'Пробел'], ['Обзор', 'Мышь / стрелки'], ['Дальность камеры', 'Колесо'],
         ['Прицел / огонь', 'ПКМ / ЛКМ'], ['Снаряжение', '1 · 2 · 3'], ['Перезарядка', 'R'],
         ['Полёт', 'WASD'], ['Взлёт / снижение и посадка', 'R / F'], ['Подрыв здесь', 'ЛКМ / E'], ['Карта / счёт', 'M / Tab'], ['Звук', 'N'], ['Пауза и мышь', 'Esc']
       ]
@@ -241,6 +297,10 @@ export function makeUI(world, rig, start) {
   function event(e) {
     book.event(e, ui.game.time)
     if (e.type === 'spawn' && e.actor === ui.game.player) equip(e.actor)
+    if (e.type === 'point') {
+      const all = held(ui.game.front, e.team) === 3 ? ' · Все точки' : ''
+      ui.game.notice = 'Точка ' + e.point.name + (e.team ? ' у Севера' : ' наша') + all
+    }
     if (e.type === 'breach') ui.game.notice = e.team ? 'Сетка сбита · Опорник открыт для FPV' : 'Наша сетка разрушена'
     if (e.type === 'kill') {
       feed.unshift({at: ui.game.time, text: teamName(e.source) + '<span>' + labels[e.weapon] + '</span>' + teamName(e.target)})
@@ -295,6 +355,7 @@ export function makeUI(world, rig, start) {
       nextMap = t + 0.1
       map($('mini'), g, rig.controller(g))
       $('status').querySelector('time').textContent = clock(Math.max(0, Math.ceil(matchTime - t)))
+      if (g.front) markup($('front'), frontline(g))
       for (const [i, el] of Array.from($('status').querySelectorAll('.base')).entries()) {
         const percent = Math.ceil(100 * g.bases[i].hp / g.bases[i].full) + '%'
         el.querySelector('b').textContent = percent
@@ -346,7 +407,7 @@ export function makeUI(world, rig, start) {
     }
     const siege = g.bases[1].net ? 'Сбейте сетку · АК-12 или граната' : p.role === 'pilot' ? 'Сетка сбита · Бейте дроном' : 'Сетка сбита · Прикройте оператора'
     const hint = p.launchAt ? 'Открываем кейс…' : p.throwing ? 'ЛКМ · Бросить гранату' :
-      distance(p.pos, g.bases[1].pos) <= siegeRange ? siege : 'ПКМ  Прицел　 ЛКМ  Огонь　 Tab  Счёт　 H  Помощь'
+      distance(p.pos, g.bases[1].pos) <= 25 ? siege : g.front && standing(g) || 'ПКМ  Прицел　 ЛКМ  Огонь　 Tab  Счёт　 H  Помощь'
     if ($('hint').textContent !== hint) $('hint').textContent = hint
   }
   $('scores').onclick = () => score(true)
@@ -354,7 +415,7 @@ export function makeUI(world, rig, start) {
   $('map').onclick = () => modal('map')
   $('help').onclick = () => modal('help')
   $('close').onclick = () => modal()
-  $('resume').onclick = () => ui.game.winner === null ? modal() : start(ui.game.player.role, $('lobby').dataset.period)
+  $('resume').onclick = () => ui.game.winner === null ? modal() : start(ui.game.player.role, $('lobby').dataset.period, ui.game.mode)
   $('leave').onclick = () => {
     ui.clear()
     ui.game = null

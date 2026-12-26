@@ -1,5 +1,5 @@
 import {scatter, shot, bodyPoint} from '../aim.js'
-import {aiming, attackSurfaces, bearing, distance, enemies, fortBlast, forward, guns, headshot, roles, healing, healRadius, healCooldown, playerRespawn, respawnDelay, siegeRange, vec} from './rules.js'
+import {aiming, attackSurfaces, bearing, distance, enemies, fortBlast, forward, guns, headshot, roles, healing, healRadius, healCooldown, playerRespawn, respawnDelay, vec} from './rules.js'
 
 export function canAct(game, actor) {
   return game.winner === null && actor.hp > 0 && !actor.flight && !actor.launchAt
@@ -81,9 +81,8 @@ export function fire(game, actor, target, aimed = false) {
   game.events.push({type: 'shot', actor, from, aimed, target: target.clone(), ...hit})
   if (hit.victim) hurt(game, actor, hit.victim, gun.damage * (hit.part === 'head' ? headshot : 1), actor.weapon, hit.part)
   if (hit.base === 1 - actor.team) {
-    if (distance(actor.pos, game.bases[hit.base].pos) <= siegeRange) {
-      damageFort(game, actor, hit.base, game.bases[hit.base].net ? gun.damage : gun.fort, actor.weapon)
-    } else if (actor === game.player) game.notice = 'Подойдите к опорнику на 15 м'
+    // How far a round still counts is up to the weapon: beyond its range it hits nothing.
+    damageFort(game, actor, hit.base, game.bases[hit.base].net ? gun.damage : gun.fort, actor.weapon)
   }
   if (!actor.ammo[actor.weapon]) reload(game, actor)
   return hit

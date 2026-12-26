@@ -58,7 +58,7 @@ export function makeCamera() {
       zoom = aiming ? 1 : 0
     } else {
       eyeHeight += (height - eyeHeight) * (1 - Math.exp(-12 * dt))
-      stepped += (actor.pos.y - stepped) * (1 - Math.exp(-18 * dt))
+      stepped += ((actor.act?.eye ?? actor.pos.y) - stepped) * (1 - Math.exp(-18 * dt))
       zoom = clamp(zoom + (aiming ? dt : -dt) / transition, 0, 1)
     }
     const pos = camera.position

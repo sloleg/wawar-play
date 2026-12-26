@@ -36,7 +36,7 @@ export function makeHearing() {
       for (const u of game.units) {
         const made = feet?.(u), count = made?.splice(0).length
         if (count && u.hp && !u.flight && !u.launchAt && !u.airborne && !u.crouch && u.speed < 0.6) step(u, true)
-        if (!u.hp || u.flight || u.launchAt || u.airborne || u.crouch || u.speed < 0.6) {
+        if (!u.hp || u.flight || u.launchAt || u.airborne || u.crouch || u.act || u.speed < 0.6) {
           if (u.flight && !u.flight.landed && u.team !== game.player.team) hear(game, 'drone', u.id, u.flight.pos)
           continue
         }
