@@ -29,8 +29,8 @@ export const guns = {
 }
 
 export const teams = [
-  {name: 'Юг', color: '#78e1ed', names: ['Гром', 'Сыч', 'Вал', 'Лиса']},
-  {name: 'Север', color: '#ff866e', names: ['Кедр', 'Шмель', 'Барс', 'Искра']}
+  {name: 'Юг', color: '#a0cecc', names: ['Гром', 'Сыч', 'Вал', 'Лиса']},
+  {name: 'Север', color: '#e37356', names: ['Кедр', 'Шмель', 'Барс', 'Искра']}
 ]
 export const forts = [1, -1].map((sign, base) => ({
   base, x: base ? 1 : 0, z: sign * 42, w: 5.2, d: 3.6, h: 3, a: 0, turn: base * Math.PI, material: 'metal'
@@ -57,5 +57,5 @@ export const enemies = (game, actor) => game.units.filter(u => u.team !== actor.
 // target for the sight, shots, blasts and drone even on the rotated island.
 export function attackSurfaces(game, actor) {
   const fort = game.bases[1 - actor.team]
-  return fort.net ? {firstHit: (a,b,r) => game.nav.firstHit(a,b,r,fort.cover)} : game.nav
+  return fort.net ? {land: game.nav.land, firstHit: (a,b,r) => game.nav.firstHit(a,b,r,fort.cover)} : game.nav
 }

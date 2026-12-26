@@ -35,15 +35,15 @@ export async function island() {
   freezeScenery(kit.root)
   const bases = kit.barriers.filter(b => b.kind === 'fort')
   bases.forEach((b, base) => Object.assign(b, {base, turn: b.a}))
-  const nav = navigator3D([...kit.barriers, ...plan.shoreline()], {limit: 122, half: 203, open: plan.dry, reach: 40})
+  const nav = navigator3D([...kit.barriers, ...plan.shoreline()], {limit: 122, half: 203, open: plan.dry, reach: 40, land: kit.land})
   const [sx, sz] = plan.toWorld(...plan.spawns[0])
   function surface(p) {
-    let nearest = 0.25 ** 2, material = 'dust'
+    let nearest = 0.25 ** 2, material = kit.land && p.y < -0.4 ? 'water' : 'dust'
     for (const b of kit.barriers) {
       const x = p.x - b.x, z = p.z - b.z, c = Math.cos(b.a), s = Math.sin(b.a)
       const u = Math.max(0, Math.abs(x * c - z * s) - b.w / 2)
       const v = Math.max(0, Math.abs(x * s + z * c) - b.d / 2)
-      const y = Math.max(0, p.y - b.h)
+      const y = Math.max(0, p.y - (b.y ?? 0) - b.h)
       const d = u * u + v * v + y * y
       if (d < nearest) {
         nearest = d
@@ -55,7 +55,7 @@ export async function island() {
   const focus = vec()
   return {
     root: kit.root, nav, surface, barriers: kit.barriers, forts: bases, crowns: [],
-    start: {x: sx, z: sz}, lanes: plan.lanes, rally: plan.rally, cruise: 19,
+    start: {x: sx, z: sz}, lanes: plan.lanes, rally: plan.rally, cruise: kit.land ? 24 : 19,
     // The plan is stored turned by 180 degrees: its north looks along +z.
     half: 125, flip: true, far: 330, follow: true, focus,
     plants: camera => kit.update(camera, focus, performance.now() / 1000),

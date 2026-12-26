@@ -1,7 +1,7 @@
 import {angleDelta} from '../motion.js'
 import {bearing, clamp, distance} from './rules.js'
 
-const white = '#fafffa', amber = '#ffd06c', ink = '#041014d9'
+const white = '#f1e7d2', amber = '#eda330', ink = '#141312d9'
 const directions = ['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ']
 const degrees = 180 / Math.PI
 const mono = 'ui-monospace, Menlo, Consolas, monospace'
@@ -56,7 +56,7 @@ function compass(c, angle, width, offset, range, protectedBase) {
   const x = clamp(offset * gap, -limit, limit)
   const target = (protectedBase ? 'СЕТКА' : 'СЕВЕР') + ' · ' + Math.round(range) + ' м'
   const arrow = offset < -5 ? '◀ ' + target : offset > 5 ? target + ' ▶' : target
-  label(c, arrow, x, 64, 13, '#ff997c')
+  label(c, arrow, x, 64, 13, '#e37356')
 }
 
 function gauge(c, side, value, unit, step, ticks) {
@@ -133,7 +133,7 @@ export function instruments(c, w, h, flight, north, goal) {
     c.save()
     c.translate(edge * side, compact ? -h * 0.135 / scale : 0)
     if (side < 0) gauge(c,side,flight.velocity.length()*3.6,'км/ч',5,compact ? 3 : 6)
-    else gauge(c,side,flight.pos.y,'м',1,compact ? 3 : 6)
+    else gauge(c,side,flight.pos.y - (flight.origin?.y ?? 0.24) + 0.24,'м',1,compact ? 3 : 6)
     c.restore()
   }
   c.restore()

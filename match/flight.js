@@ -11,8 +11,9 @@ export function launch(game, actor, yaw, destination = null) {
   if (!canAct(game, actor) || actor.role !== 'pilot' || actor.droneAt > game.time) return
   const side = forward(yaw + Math.PI / 2)
   let pos = actor.pos.clone().addScaledVector(side, 0.62)
-  if (game.nav.solid(pos.x, pos.z, 0.24)) pos = actor.pos.clone()
-  pos.y = 0.24
+  if (actor.raised || game.nav.solid(pos.x, pos.z, 0.24)) pos = actor.pos.clone()
+  // On top of a box the case stands there too, not on the ground inside it.
+  pos.y = (actor.raised ? actor.floor : game.nav.ground(pos.x, pos.z)) + 0.24
   actor.casePos = pos
   actor.crouch = true
   actor.speed = 0
@@ -123,13 +124,14 @@ function moveDrone(game, actor, f, input, dt) {
   } else {
     const vertical = input.up < 0 && !input.forward && !input.side
     const max = input.run ? 16 : 9.5
-    next = fly(f, input, dt, vertical ? descentSpeed(f.pos.y, max) : max, game.nav.limit)
+    next = fly(f, input, dt, vertical ? descentSpeed(f.pos.y - game.nav.ground(f.pos.x, f.pos.z), max) : max, game.nav.limit)
   }
-  next.y = Math.max(restingHeight, next.y)
+  const rest = game.nav.ground(next.x, next.z) + restingHeight
+  next.y = Math.max(rest, next.y)
   const hit = traceSegment(attackSurfaces(game, actor), f.pos, next, enemies(game, actor), 0.17)
   f.pos.copy(hit.point)
   if (hit.blocked || (age >= takeoffTime && input.detonate)) return detonate(game, actor)
-  if (age >= takeoffTime && next.y === restingHeight) {
+  if (age >= takeoffTime && next.y === rest) {
     // Diving, striking an obstacle and hitting water are still impacts.
     if (input.forward || input.side || f.velocity.length() > 2 || game.nav.solid(next.x, next.z, 0.17)) {
       return detonate(game, actor)

@@ -12,11 +12,10 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="cross" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z"/></symbol>
-  <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/></symbol>
-  <symbol id="chart" viewBox="0 0 24 24"><path d="M4 20v-8h5v8m0 0V4h6v16m0 0V9h5v11M2 20h20"/></symbol>
-  <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
-  <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m-6 0 6-6"/></symbol>
-  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+  <symbol id="chart" viewBox="0 0 160 160"><image href="ui-stats.webp" width="160" height="160"/></symbol>
+  <symbol id="volume" viewBox="0 0 160 160"><image href="ui-volume.webp" width="160" height="160"/></symbol>
+  <symbol id="silent" viewBox="0 0 160 160"><image href="ui-mute.webp" width="160" height="160"/></symbol>
+  <symbol id="expand" viewBox="0 0 160 160"><image href="ui-expand.webp" width="160" height="160"/></symbol>
   <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4m1 1c5-5 8 4 14 0v10c-6 4-9-5-14 0"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
 </defs></svg>
@@ -29,6 +28,7 @@
       <button data-period="evening"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M3 10l2 2m16-2-2 2M12 2v6m-3-3 3 3 3-3"/></svg>Закат</button>
       <button data-period="night"><svg viewBox="0 0 24 24"><path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5ZM17 3v6m-3-3h6"/></svg>Ночь</button>
     </div>
+    <button id="music" title="Музыка в меню" aria-label="Музыка в меню"><svg><use href="#volume"/></svg></button>
   </header>
   <section class="brief">
     <div class="eyebrow"><i></i> <span id="sector">ФЕРМА &nbsp; / &nbsp; СЕКТОР D4</span></div>
@@ -48,9 +48,9 @@
 <section id="hud" hidden>
   <button id="map" aria-label="Карта"><canvas id="mini" width="300" height="300"></canvas><span>ФЕРМА <kbd>M</kbd></span></button>
   <div id="status">
-    <div class="base"><strong>ЮГ</strong><b></b><i></i><small>Сетка <span></span></small></div>
+    <div class="base"><strong><img src="ui-fort.webp" alt="">ЮГ</strong><b></b><i></i><small>Сетка <span></span></small></div>
     <time></time>
-    <div class="base"><strong>СЕВЕР</strong><b></b><i></i><small>Сетка <span></span></small></div>
+    <div class="base"><strong><img src="ui-fort.webp" alt="">СЕВЕР</strong><b></b><i></i><small>Сетка <span></span></small></div>
   </div>
   <nav>
     <button id="scores" title="Статистика [Tab]" aria-label="Статистика"><svg><use href="#chart"/></svg></button>
@@ -68,9 +68,10 @@
     </button>
     <div id="inventory"></div>
     <div id="hint"></div>
-    <button id="aim" class="touch" aria-label="Прицел"><svg><use href="#target"/></svg></button>
-    <button id="crouch" class="touch">Сесть</button>
-    <button id="run" class="touch">Бег</button>
+    <button id="aim" class="touch" aria-label="Прицел"><img src="ui-aim.webp" alt=""></button>
+    <button id="crouch" class="touch" aria-label="Сесть"><img src="ui-crouch.webp" alt=""></button>
+    <button id="run" class="touch" aria-label="Бег"><img src="ui-sprint.webp" alt=""></button>
+    <button id="jump" class="touch" aria-label="Прыжок"><img src="ui-jump.webp" alt=""></button>
   </section>
   <section id="air" hidden>
     <div id="telemetry"></div>
@@ -86,7 +87,7 @@
     <button id="cancel">К бойцу <kbd>Esc</kbd></button>
     <button class="touch" id="up" aria-label="Взлететь или подняться">+</button><button class="touch" id="down" aria-label="Снизиться или сесть">−</button>
   </section>
-  <button id="trigger" class="touch" aria-label="Огонь"><svg><use href="#target"/></svg></button>
+  <button id="trigger" class="touch" aria-label="Огонь"><img src="ui-fire.webp" alt=""></button>
   <div id="stick" class="touch"><i id="knob"></i></div>
   <section id="replay" hidden><span>● &nbsp; ПОВТОР FPV</span><button id="skip">Пропустить <kbd>Esc</kbd></button></section>
 </section>

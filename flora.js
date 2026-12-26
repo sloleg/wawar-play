@@ -2,12 +2,13 @@
 // drawn as instances. Each plant picks its level of detail by distance; the main
 // pass draws only plants in view while the shadow pass still gets all of them.
 import * as T from './three.js';
+import {rich} from './nature.js';
 const wind={value:0};
 export async function loadFlora(mobile){
- const [meta,bin]=await Promise.all([fetch('flora.json').then(r=>r.json()),fetch('flora.bin').then(r=>r.arrayBuffer())]);
+ const [meta,bin]=await Promise.all([fetch(rich?'ue-flora.json':'flora.json').then(r=>r.json()),fetch(rich?'ue-flora.bin':'flora.bin').then(r=>r.arrayBuffer())]);
  const loader=new T.TextureLoader(),s=mobile?'-s':'';
  async function tex(name,color=true){
-  const t=await loader.loadAsync(`flora-${name}${s}.webp`);t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;
+  const t=await loader.loadAsync(`${rich&&!name.includes('bark')&&name!=='reed'?'ue':'flora'}-${name}${s}.webp`);t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;
   if(color)t.colorSpace=T.SRGBColorSpace;t.anisotropy=mobile?2:8;return t
  }
  const mats={},jobs=[];
@@ -23,7 +24,7 @@ export async function loadFlora(mobile){
  for(const [kind,list] of Object.entries(meta))for(const plant of list)plant.lods=plant.lods.map(parts=>parts.map(q=>({mat:mats[kind][q.k],leaf:q.k==='leaf',geo:shape(bin,q)})));
  return meta
 }
-function shape(bin,q){
+export function shape(bin,q){
  const g=new T.BufferGeometry(),P=new Int16Array(bin,q.p,q.v*4),U=new Uint16Array(bin,q.t,q.v*2);
  const pos=new Float32Array(q.v*3),uv=new Float32Array(q.v*2),k=q.s/32767;
  for(let i=0;i<q.v;i++){
@@ -45,14 +46,23 @@ function foliage(m){
    transformed.x+=(sin(wind*1.35+root.x*.6+position.y*.5)+.45*sin(wind*4.1+position.x*2.3+position.z*1.7))*${a}*lift*gust;
    transformed.z+=(cos(wind*1.1+root.z*.6+position.y*.4)+.45*sin(wind*3.7+position.z*2.1))*${a}*lift*gust;
    #endif`);
-  sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
+  // Leaves and blades right in front of the lens dissolve instead of covering the screen.
+  sh.fragmentShader=sh.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+   if(smoothstep(.7,1.7,length(vViewPosition))<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;`)
+   .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
    #if NUM_DIR_LIGHTS > 0
     float through=pow(max(dot(normalize(vViewPosition),-directionalLights[0].direction),0.),2.5);
-    reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*(.05+through*${grass?'.22':'.34'});
+    // Leaves in the shade let much less sun through. Phones skip the extra shadow lookup.
+    float lit=1.;
+    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0 && ${globalThis.matchMedia?.('(pointer:coarse)').matches?0:1}
+    DirectionalLightShadow ds=directionalLightShadows[0];
+    if(receiveShadow)lit=getShadow(directionalShadowMap[0],ds.shadowMapSize,ds.shadowIntensity,ds.shadowBias,ds.shadowRadius,vDirectionalShadowCoord[0]);
+    #endif
+    reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*mix(.25,1.,lit)*(.05+through*${grass?'.22':'.34'});
    #endif`)
  };
- m.customProgramCacheKey=()=>'flora'+m.userData.sway+m.userData.grass
+ m.customProgramCacheKey=()=>'flora-near'+m.userData.sway+m.userData.grass
 }
 export function plant(scene,flora,{trees,tufts,mobile,free,height}){
  let seed=90127;const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -63,12 +73,12 @@ export function plant(scene,flora,{trees,tufts,mobile,free,height}){
   const kind=low?'bush':t.type===0?'birch':pick<.16?'pine':t.type===1?'maple':pick<.6?'birch':'maple';
   const all=flora[kind],id=kind+Math.floor(r()*all.length),model=all[Number(id.slice(kind.length))];
   if(!lists.has(id))lists.set(id,{model,kind,items:[]});
-  const want=low?Math.max(.9,t.h*.95):t.h*(kind==='pine'?1.32:1.12)*(.9+r()*.25),s=want/model.h;
+  const want=low?Math.max(.9,t.h*.95):t.h*(kind==='pine'?1.32:1.12)*(.9+r()*.25),s=(rich?Math.min(want,model.h*1.45):want)/model.h,base=height(t.x,t.z);
   e.set((r()-.5)*.07,r()*Math.PI*2,(r()-.5)*.07);q.setFromEuler(e);
   const near=!low&&Math.max(Math.abs(t.x),Math.abs(t.z))<=54;let proxy=null;
   if(near){proxy=new T.Object3D;proxy.position.set(t.x,0,t.z);proxy.userData.crown={x:t.x,z:t.z,h:want};scene.add(proxy)}
-  const b=.82+r()*.3,item={m:new T.Matrix4().compose(new T.Vector3(t.x,height(t.x,t.z)-.03,t.z),q,new T.Vector3(s,s*(.95+r()*.1),s)),
-   c:new T.Vector3(t.x,want*.5,t.z),rad:Math.max(want*.62,model.r*s),proxy,shade:new T.Color(b*(.95+r()*.1),b*(.93+r()*.1),b*.95)};
+  const b=.82+r()*.3,item={m:new T.Matrix4().compose(new T.Vector3(t.x,base-.03,t.z),q,new T.Vector3(s,s*(.95+r()*.1),s)),
+   c:new T.Vector3(t.x,base+want*.5,t.z),rad:Math.max(want*.62,model.r*s),proxy,shade:new T.Color(b*(.95+r()*.1),b*(.93+r()*.1),b*.95)};
   lists.get(id).items.push(item)
  });
  for(const {model,kind,items} of lists.values()){

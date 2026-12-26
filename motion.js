@@ -26,17 +26,27 @@ export function startJump(actor, speed, sprint) {
   return true
 }
 
+// Stepping off a box: the same fall as the second half of a running jump.
+export function startFall(actor) {
+  Object.assign(actor, {leap: 'R', jt: hop.R.off, jumpFor: 0, rise: 0, airborne: true})
+}
+
 // Moves actor.pos.y and keeps the clip in step with it: the feet meet the ground together.
+// actor.floor is the ground under the feet, zero on a flat map.
 export function updateJump(actor, dt) {
+  const floor = actor.floor ?? 0
   const clip = hop[actor.leap]
   if (!clip) return
   actor.jumpFor += dt
   if (actor.airborne) {
     actor.rise -= gravity * dt
-    actor.pos.y = Math.max(0, actor.pos.y + actor.rise * dt)
-    const left = (actor.rise + Math.sqrt(Math.max(0, actor.rise ** 2 + 2 * gravity * actor.pos.y))) / gravity
+    // Feet that just reach the top of a box are drawn up onto it instead of jumping there.
+    const from = actor.pos.y, next = from + actor.rise * dt
+    // Where boxes of different height meet, the support may change every frame: after a while just stand.
+    actor.pos.y = next >= floor ? next : actor.jumpFor > 1.2 ? floor : Math.min(floor, Math.max(next, from + 4.5 * dt))
+    const left = (actor.rise + Math.sqrt(Math.max(0, actor.rise ** 2 + 2 * gravity * Math.max(0, actor.pos.y - floor)))) / gravity
     actor.jt = clip.off + (clip.touch - clip.off) * actor.jumpFor / (actor.jumpFor + left + 1e-4)
-    if (actor.pos.y > 0) return
+    if (actor.pos.y !== floor) return
     Object.assign(actor, {airborne: false, jt: clip.touch, jumpFor: 0, rise: 0})
   } else if (actor.jt < clip.touch) {
     actor.jt = clip.off * Math.min(1, actor.jumpFor / clip.pre)

@@ -19,7 +19,7 @@ function box(group, color, x, y, z, w, h, d) {
 function bunker(spec) {
   const root = new T.Group()
   const color = teams[spec.base].color
-  root.position.set(spec.x, 0, spec.z)
+  root.position.set(spec.x, spec.y ?? 0, spec.z)
   root.rotation.y = spec.turn
   const concrete = 0x777263, steel = 0x373d36
   box(root, concrete, 0, 0.6, 0, 4.9, 1.2, 3.2)
@@ -86,7 +86,7 @@ export function buildModels(scene, gpu, game, places = forts) {
     }
     return model
   })
-  const objects = new Map()
+  const objects = new Map(), slope = new T.Vector3(), top = new T.Vector3(0, 1, 0), tilt = new T.Quaternion(), still = new T.Quaternion()
   // Where an armed grenade will fly.
   const amber = new T.MeshBasicMaterial({color: 0xffc259, transparent: true, opacity: 0.9, depthWrite: false})
   const path = new T.Group(), bead = new T.SphereGeometry(0.045, 8, 6)
@@ -95,10 +95,10 @@ export function buildModels(scene, gpu, game, places = forts) {
   path.add(ring)
   path.visible = false
   scene.add(dynamic(path))
-  function preview(actor, goal) {
+  function preview(actor, goal, nav) {
     path.visible = !!goal
     if (!goal) return
-    const from = throwPoint(actor), {velocity, time, gravity} = arc(from, goal)
+    const from = throwPoint(actor), {velocity, time, gravity} = arc(from, goal, nav)
     path.children.forEach((o, i) => {
       const t = o === ring ? time : time * (i + 1) / 15
       o.position.copy(from).addScaledVector(velocity, t)
@@ -111,14 +111,14 @@ export function buildModels(scene, gpu, game, places = forts) {
   const grenade = new T.Mesh(new T.SphereGeometry(0.13, 9, 7), new T.MeshStandardMaterial({color: 0x555d35}))
 
   function update(match, now, frame, hidePlayer, collapse, goal) {
-    preview(match.player, goal)
+    preview(match.player, goal, match.nav)
     for (const base of match.bases) {
       const t = base.hp ? 0 : clamp(collapse * 1.25, 0, 1)
       const model = bases[base.team]
       const drop = base.net ? 0 : clamp((match.time - base.brokenAt) / 0.42, 0, 1)
       model.net.visible = drop < 1
       model.net.scale.y = 1 - drop*drop
-      model.position.y = -2.42 * t
+      model.position.y = (places[base.team].y ?? 0) - 2.42 * t
       model.rotation.z = 0.13 * t
     }
     const stopped = !frame && (match.replay || match.winner !== null)
@@ -145,7 +145,7 @@ export function buildModels(scene, gpu, game, places = forts) {
         if (!model.skinned) {
           const t = clamp(age * 1.85, 0, 1)
           root.rotation.x = -1.56 * t * t
-          root.position.y = 0.19 * t
+          root.position.y = pos.y + 0.19 * t
         }
       }
       model.equip(weapon)
@@ -159,7 +159,20 @@ export function buildModels(scene, gpu, game, places = forts) {
       model.jt = pose.jt
       model.arming = !frame && actor === match.player && actor.throwing
       // Even if the shoulder camera hides the player, keep the rig in sync.
+      // The top of a box is flat, whatever the hill under it.
+      model.ground = actor.raised ? () => actor.floor : match.nav.ground
+      model.floor = actor.airborne ? pos.y : actor.raised ? actor.floor : match.nav.ground(pos.x, pos.z)
+      if (hp && !frame && actor.hurtAt > (model.hurtAt ?? -10)) model.flinch?.(actor.attacker?.pos)
+      model.hurtAt = actor.hurtAt
       if (hp || root.visible) model.update(now, Math.min(1, model.speed / 3.6), crouch)
+      // A fallen soldier lies along the slope.
+      if (!hp && !actor.raised && model.skinned && root.visible) {
+        const g = match.nav.ground, d = 0.6
+        slope.set(g(pos.x - d, pos.z) - g(pos.x + d, pos.z), 2 * d, g(pos.x, pos.z - d) - g(pos.x, pos.z + d)).normalize()
+        const t = clamp((now - model.fell) / 0.7, 0, 1)
+        tilt.setFromUnitVectors(top, slope)
+        root.quaternion.premultiply(still.identity().slerp(tilt, t * t * (3 - 2 * t)))
+      }
       if (!model.kit) continue
       const local = actor === match.player
       const flight = local && frame ? frame : actor.flight

@@ -1,37 +1,25 @@
 import {PerspectiveCamera, Line3} from '../three.js'
-import {frameOverhead, sight} from '../aim.js'
+import {sight} from '../aim.js'
 import {attitude} from '../fpv.js'
-import {attackSurfaces, bearing, clamp, distance, enemies, forward, vec} from './rules.js'
+import {attackSurfaces, clamp, enemies, forward, vec} from './rules.js'
 
-const transition = 0.24
+// Metres: how far the camera sits to the right of the head, and behind it when
+// aiming. The free view uses ground.range, which the mouse wheel changes.
+const transition = 0.2, shoulder = 0.58, sightRange = 1.45
+export const ranges = {near: 2.2, usual: 3.3, far: 5.5}
 const eyeLevel = actor => actor.crouch ? 1.24 : 1.73
 
 export function makeCamera() {
   const camera = new PerspectiveCamera(54, 1, 0.1, 210)
-  const ground = {yaw: 0, pitch: 0.08, tilt: 0.76, range: 13}
-  const focus = vec(), follow = vec(), sightPoint = vec()
-  let previous, glide, lastTime = 0, eyeHeight, lift = 0, reach = 1
-  let sightRange = 0, movingSight = null
+  const ground = {yaw: 0, pitch: 0.08, range: ranges.usual}
+  let last = null, lastTime = 0, eyeHeight = 0, stepped = 0, reach = 1, zoom = 0, back = 0
   const controller = game => game.spectator || game.player.flight || ground
 
-  function look(game, x, y, aiming) {
+  function look(game, x, y, aiming, touch = false) {
     const view = controller(game)
-    const speed = aiming ? 0.0025 : 0.0048
+    const speed = touch ? aiming ? 0.0025 : 0.0048 : aiming ? 0.0014 : 0.0024
     view.yaw -= x * speed
-    if (view === ground && !aiming) ground.tilt = clamp(ground.tilt + y * speed, 0.3, 1.48)
-    else view.pitch = clamp(view.pitch + y * speed, -1.32, 1.51)
-  }
-
-  function aimAt(game, target) {
-    const p = game.player
-    sightRange = 0
-    if (!target || distance(p.pos, target) < 1) return
-    const eye = p.pos.clone().add(vec(0, eyeHeight ?? eyeLevel(p), 0))
-    // Compensate for the shoulder offset so the cursor target stays on the crosshair.
-    ground.yaw = bearing(eye, target) + Math.asin(0.52 / distance(eye, target))
-    const depth = Math.sqrt(distance(eye, target) ** 2 - 0.52 ** 2) + 1.64
-    ground.pitch = Math.atan2(eye.y - target.y, depth)
-    sightRange = Math.hypot(eye.y - target.y, depth)
+    view.pitch = clamp(view.pitch + y * speed, -1.45, 1.45)
   }
 
   const segment = new Line3(), tree = vec(), closest = vec()
@@ -57,26 +45,22 @@ export function makeCamera() {
   function place(game, aiming) {
     const actor = game.player
     const view = controller(game)
-    const mode = view !== ground || game.replay ? null : aiming ? 'shoulder' : 'overhead'
-    const reset = !mode || !previous || previous.actor !== actor
-    const dt = reset ? 0 : game.time - lastTime
+    const third = view === ground && !game.replay
+    const reset = !third || last !== actor
+    const dt = reset ? 0 : Math.max(0, game.time - lastTime)
     lastTime = game.time
+    last = third ? actor : null
     const height = eyeLevel(actor)
     if (reset) {
-      glide = null
-      follow.copy(actor.pos)
       eyeHeight = height
-      lift = 0
+      stepped = actor.pos.y
       reach = 1
+      zoom = aiming ? 1 : 0
     } else {
-      follow.lerp(actor.pos, 1 - Math.exp(-16 * dt))
       eyeHeight += (height - eyeHeight) * (1 - Math.exp(-12 * dt))
-      if (mode !== previous.mode) {
-        glide = {start: game.time, pos: camera.position.clone(), rotation: camera.quaternion.clone(), fov: camera.fov}
-      }
+      stepped += (actor.pos.y - stepped) * (1 - Math.exp(-18 * dt))
+      zoom = clamp(zoom + (aiming ? dt : -dt) / transition, 0, 1)
     }
-    previous = mode ? {actor, mode} : null
-    camera.userData.overhead = mode === 'overhead'
     const pos = camera.position
     camera.aspect = innerWidth / innerHeight
     let hide = false
@@ -100,52 +84,40 @@ export function makeCamera() {
       const roll = actor.flight ? attitude(view.velocity, view.yaw).cameraRoll : 0
       camera.rotation.set(-view.pitch, view.yaw, roll, 'YXZ')
       camera.fov = 78
-    } else if (aiming) {
-      const eye = actor.pos.clone().add(vec(0, eyeHeight, 0))
-      pos.copy(eye).addScaledVector(forward(ground.yaw), -1.64)
-        .addScaledVector(forward(ground.yaw - Math.PI / 2), 0.52)
-      const wall = game.nav.firstHit(eye, pos, 0.15)
-      const limit = wall ? Math.max(0, wall.t - 0.04) : 1
-      reach = Math.min(limit, reach + (limit - reach) * (1 - Math.exp(-4 * dt)))
-      pos.lerp(eye, 1 - reach)
-      hide = pos.distanceTo(eye) < 0.67
-      camera.rotation.set(-ground.pitch, ground.yaw, 0, 'YXZ')
-      camera.fov = 45
     } else {
-      focus.copy(follow)
-      focus.y = 0.9
-      // Check down to the boots so the roof cannot hide a crouching pilot.
-      let tilt = ground.tilt
-      const position = angle => pos.copy(focus).addScaledVector(forward(ground.yaw, angle), -ground.range)
-      while (tilt < 1.5 && game.nav.blocked(actor.pos, position(tilt), 0.1)) tilt += 0.1
-      const rise = tilt - ground.tilt
-      if (reset) lift = rise
-      else lift += (rise - lift) * (1 - Math.exp(-(rise > lift ? 9 : 2) * dt))
-      position(Math.min(1.5, ground.tilt + lift))
-      frameOverhead(camera, focus)
-      camera.fov = 54
-    }
-    // Use the mission's 240 ms transition. Keep the crosshair on the
-    // selected world point as it travels from the cursor to screen centre.
-    movingSight = null
-    if (glide && game.time - glide.start >= transition) glide = null
-    if (glide) {
-      const t = (game.time - glide.start) / transition
-      const weight = 1 - t * t * (3 - 2 * t)
-      if (aiming && sightRange) sightPoint.copy(pos).addScaledVector(forward(ground.yaw, ground.pitch), sightRange)
-      pos.lerp(glide.pos, weight)
-      camera.quaternion.slerp(glide.rotation, weight)
-      camera.fov += (glide.fov - camera.fov) * weight
-      if (aiming && pos.distanceTo(actor.pos) > 2) hide = false
+      // One line of sight for both views. Aiming only slides the camera forward
+      // along it, so the crosshair stays on the same spot of the world.
+      const t = zoom * zoom * (3 - 2 * zoom)
+      const eye = vec(actor.pos.x, stepped + eyeHeight + 0.1, actor.pos.z)
+      const right = forward(ground.yaw - Math.PI / 2)
+      const axis = eye.clone().addScaledVector(right, shoulder * Math.min(1, camera.aspect / 1.2))
+      const side = game.nav.firstHit(eye, axis, 0.15, null, true)
+      if (side) axis.lerpVectors(eye, axis, Math.max(0, side.t - 0.05))
+      const length = ground.range + (sightRange - ground.range) * t
+      pos.copy(axis).addScaledVector(forward(ground.yaw, ground.pitch), -length)
+      const wall = game.nav.firstHit(axis, pos, 0.15, null, true)
+      let limit = wall ? Math.max(0, wall.t - 0.04) : 1
+      // Looking up brings the camera down to the grass, never under it.
+      const over = f => axis.y + (pos.y - axis.y) * f - game.nav.ground(axis.x + (pos.x - axis.x) * f, axis.z + (pos.z - axis.z) * f) - 0.25
+      if (over(limit) < 0) {
+        let lo = 0, hi = limit
+        for (let i = 0; i < 12; i++) {
+          const f = (lo + hi) / 2
+          if (over(f) < 0) hi = f
+          else lo = f
+        }
+        limit = lo
+      }
+      // Pull in at once, ease back out.
+      reach = reset ? limit : Math.min(limit, reach + (limit - reach) * (1 - Math.exp(-5 * dt)))
+      pos.lerpVectors(axis, pos, reach)
+      back = length * reach
+      hide = pos.distanceTo(eye) < 0.72
+      camera.rotation.set(-ground.pitch, ground.yaw, 0, 'YXZ')
+      camera.fov = 54 - 9 * t
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    if (glide && aiming && sightRange) {
-      const q = sightPoint.project(camera)
-      if (Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1 && Math.abs(q.z) <= 1) {
-        movingSight = {x: (1 + q.x) * innerWidth / 2, y: (1 - q.y) * innerHeight / 2}
-      }
-    }
     return hide
   }
 
@@ -153,8 +125,8 @@ export function makeCamera() {
     const p = game.player, fort = game.bases[1-p.team]
     // A cutaway behind the soldier must not catch the cursor ray.
     const behind = fort.net && game.nav.intersects(fort.cover, p.pos, camera.position, 0.3)
-    return sight(behind ? game.nav : attackSurfaces(game,p), camera, pixel, innerWidth, innerHeight, enemies(game,p))
+    return sight(behind ? game.nav : attackSurfaces(game,p), camera, pixel, innerWidth, innerHeight, enemies(game,p), controller(game) === ground ? back : 0)
   }
 
-  return {camera, ground, controller, look, aimAt, place, pick, clearView, get movingSight() { return movingSight }}
+  return {camera, ground, controller, look, place, pick, clearView}
 }

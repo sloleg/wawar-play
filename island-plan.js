@@ -92,7 +92,7 @@ function inside(p,poly){let r=false;for(let i=0,j=poly.length-1;i<poly.length;j=
 // Metres to the shore line, positive on land; q is the closest point of the line.
 export function shore(p){let d=1e9,q;for(let i=0;i<coast.length;i++){const c=near(p,coast[i],coast[(i+1)%coast.length]),e=D(p,c);if(e<d){d=e;q=c}}return {d:(inside(p,coast)?d:-d)*SCALE,q}}
 export function road(p){let best=1e9;for(const r of roads)for(let i=1;i<r.p.length;i++)best=Math.min(best,D(p,near(p,r.p[i-1],r.p[i]))*SCALE-r.w/2);return best}
-const onPier=(p,m)=>piers.some(([x,y,w,h,a])=>{const c=Math.cos(a*RAD),s=Math.sin(a*RAD),X=(p[0]-x)*c-(p[1]-y)*s,Y=(p[0]-x)*s+(p[1]-y)*c;return Math.abs(X)<w/2-m&&Math.abs(Y)<h/2-m})
+export const onPier=(p,m)=>piers.some(([x,y,w,h,a])=>{const c=Math.cos(a*RAD),s=Math.sin(a*RAD),X=(p[0]-x)*c-(p[1]-y)*s,Y=(p[0]-x)*s+(p[1]-y)*c;return Math.abs(X)<w/2-m&&Math.abs(Y)<h/2-m})
 const EDGE=.8
 export const dry=(x,z)=>{const p=toPlan(x,z);return onPier(p,1)||shore(p).d>=EDGE}
 // Keeps a walker on land or on a pier. `from` is the last good place.
@@ -122,7 +122,7 @@ export function drawPlan(g,{labels=false}={}){
  for(const [x,y,a,s] of barges){g.save();g.translate(x,y);g.rotate(-a*RAD);g.beginPath();g.ellipse(0,0,50*s,10*s,0,0,7);g.fillStyle='#6d5f56';g.fill();g.restore()}
  for(const s of solids()){
   if(s.w*s.d<2&&s.kind!=='wall')continue;const [x,y]=toPlan(s.x,s.z);g.save();g.translate(x,y);g.rotate(-s.a);const w=s.w/SCALE,d=Math.max(1.4,s.d/SCALE)
-  g.fillStyle=s.kind==='fort'?(y>255?'#78e1ed':'#ff866e'):s.h>10?'#e9e4d4':s.h>5?'#c9c0aa':s.h>3?'#a99b83':'#83796a';g.fillRect(-w/2,-d/2,w,d)
+  g.fillStyle=s.kind==='fort'?(y>255?'#a0cecc':'#e37356'):s.h>10?'#e9e4d4':s.h>5?'#c9c0aa':s.h>3?'#a99b83':'#83796a';g.fillRect(-w/2,-d/2,w,d)
   if(s.h>3&&s.w>4){g.strokeStyle='#2a2a26';g.lineWidth=1;g.strokeRect(-w/2,-d/2,w,d)}g.restore()
  }
  if(labels){g.font='700 11px Inter,sans-serif';g.textAlign='center';g.textBaseline='middle';for(const [t,x,y] of zones){const w=g.measureText(t).width+10;g.fillStyle='#0b1319c9';g.fillRect(x-w/2,y-8,w,16);g.fillStyle='#fff';g.fillText(t,x,y+.5)}}

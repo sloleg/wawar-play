@@ -1,4 +1,5 @@
 import {skyTurn} from '../engine.js'
+import {lightSmoke} from '../gfx.js'
 
 // All four views share the same shadow map, sky photograph and environment.
 // Directions are in map coordinates, with east along +X and north along -Z.
@@ -19,7 +20,7 @@ const skies = {
   },
   evening: {
     direction: [-1, 0.24, -0.22], key: 0xff9b54, intensity: 4.7,
-    fill: 0xc7b7ef, bounce: 0x9a6756, ambient: 0.85, environment: 0.91,
+    fill: 0xc7b7ef, bounce: 0x9a6756, ambient: 1.05, environment: 1.2,
     horizon: 0xff9267, zenith: 0x8c88be, disk: 0xffba70,
     cool: 0x887f9a, warm: 0xff8953,
     fallback: 'sepia(43%) saturate(1.34) hue-rotate(-22deg) brightness(.91)'
@@ -60,4 +61,6 @@ export function setLighting(view, scene, canvas, period, north) {
   sky.turn.value = skyTurn(sun)
   scene.environmentRotation.y = (sky.turn.value - turn) * 2 * Math.PI
   scene.environmentIntensity = profile.environment
+  lightSmoke(key, fill)
+  view.relight?.()
 }

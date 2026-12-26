@@ -1,3 +1,4 @@
+import {veil,veilGLSL} from './gfx.js';
 import * as T from './three.js';
 import {Matrix4} from './three.js';
 
@@ -7,7 +8,10 @@ const tau=2*Math.PI;
 const saturate=n=>n<=0?0:n>=1?1:n;
 const smooth=n=>{n=saturate(n);return n*n*(3-2*n)};
 const ease=(t,k)=>1-Math.exp(-t*k);
-const copy=p=>({x:p.x,y:Math.max(.035,p.y||0),z:p.z});
+// Height of the ground, zero on a flat map.
+let ground=()=>0;
+export function standOn(f){ground=f??(()=>0)}
+const copy=p=>({x:p.x,y:Math.max(ground(p.x,p.z)+.035,p.y||0),z:p.z});
 function generator(seed){
  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -104,7 +108,7 @@ export function makeEffects(){
  function burst(p,kind,time){
   const large=kind==='strike'||kind==='drone',strike=kind==='strike',hit=kind==='hit';
   const scale=strike?1.14:large?.65:hit?.14:.18;
-  const e={p:copy(p),kind,large,strike,hit,scale,at:time,end:strike?5:large?3.9:hit?.58:.95,
+  const e={p:copy(p),floor:ground(p.x,p.z),kind,large,strike,hit,scale,at:time,end:strike?5:large?3.9:hit?.58:.95,
            jets:[],puffs:[],chips:[],seed:random(0,tau)};
   // Plumes share the same initial centre but rise and entrain air at different rates.
   if(large){
@@ -338,10 +342,12 @@ export function makeEffects(){
 }
 
 // Bounded pools for the scene pass. Reuse maps, geometry and the strongest light.
-const SPEED=150; // m/s, slow enough for the eye
+const SEA=-.55; // the water level of the island
+
+export const SPEED=350; // m/s, slow enough for the eye
 function particles(scene,tex,events,beams,age){
  const root=new T.Group(),light=new T.PointLight(0xffad59,0,9);
- scene.add(root);root.add(light);
+ (scene.userData.air??scene).add(root);scene.add(light);
  const plane=new T.PlaneGeometry(),box=new T.BoxGeometry(),shell=new T.CylinderGeometry(.006,.006,.035,6);
  const leaf=new T.OctahedronGeometry(),dir=new T.Vector3(),inverse=new T.Quaternion();
  const atlas=new T.TextureLoader().load('fx-fire.webp');
@@ -356,20 +362,35 @@ function particles(scene,tex,events,beams,age){
  }
  const smoke=tex.smoke.map(texture),dust=tex.dust.map(texture),fire=tex.flame.map(texture);
  const hot=texture(tex.hot),soot=texture(tex.soot),white=texture(tex.white);
+ // Water thrown up by a hit: a sheaf of drops, and the foam that spreads around it.
+ const drops=(w,h,n,at,mist=0)=>{const c=Object.assign(document.createElement('canvas'),{width:w,height:h}),g=c.getContext('2d');
+  for(let i=0;i<mist;i++){const v=Math.random()**1.4,s=Math.random()+Math.random()-1,x=w/2+s*(8+34*v),y=h*(.98-.86*v),q=g.createRadialGradient(0,0,0,0,0,1);q.addColorStop(0,'#f3f8fa38');q.addColorStop(1,'#f3f8fa00');g.save();g.translate(x,y);g.scale(9+9*v,26);g.fillStyle=q;g.fillRect(-1,-1,2,2);g.restore()}
+  for(let i=0;i<n;i++){const [x,y,r,a]=at(Math.random(),Math.random()+Math.random()-1);g.globalAlpha=a;g.fillStyle='#f3f8fa';g.beginPath();g.ellipse(x,y,r,r*(h>w?1.9:1),0,0,7);g.fill()}
+  return texture(c)};
+ const spray=drops(128,256,900,(v,s)=>[64+s*(12+46*v),250-240*v,1+2.6*(1-v)*Math.random()+Math.random(),(.22+.5*Math.random())*(1-v*.55)],130);
+ const foam=drops(128,128,700,(v,s)=>{const r=46+s*15;return [64+r*Math.cos(v*7),64+r*Math.sin(v*7),.8+1.8*Math.random(),.15+.4*Math.random()]});
  let camera,ir;
  // Three updates transforms even for hidden objects. Wake each pooled mesh on reuse.
  function active(m,on){m.visible=m.matrixAutoUpdate=m.matrixWorldAutoUpdate=on}
- function pool(count,glow,mapped){
+ function pool(count,glow,mapped,soft=glow?'.12':mapped?'.45':'.01'){
   const items=Array.from({length:count},()=>{
    const mat=new T.MeshBasicMaterial({transparent:true,depthWrite:false,
     blending:glow?T.AdditiveBlending:T.NormalBlending,map:mapped?hot:null});
+   // Fade where the sprite meets the scene, then add the haze in front of it.
+   mat.onBeforeCompile=s=>{Object.assign(s.uniforms,veil);
+    s.vertexShader='varying vec3 airW;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n airW=(modelMatrix*vec4(transformed,1.)).xyz;');
+    s.fragmentShader='varying vec3 airW;uniform vec3 keyLight,fillLight;\n'+veilGLSL+s.fragmentShader.replace('#include <opaque_fragment>',`#include <opaque_fragment>
+     ${!glow?'if(on>.5)gl_FragColor.rgb*=fillLight*.35+keyLight*.65;':''}
+     gl_FragColor.a*=veilSoft(${soft});
+     if(on>.5){vec4 h=airAt(cameraPosition,airW);gl_FragColor.rgb=${glow?'gl_FragColor.rgb*(1.-h.a)':'mix(gl_FragColor.rgb,h.rgb,h.a)'};}`)};
+   mat.customProgramCacheKey=()=>'veil'+glow+mapped+soft;
    const m=new T.Mesh(plane,mat);active(m,false);root.add(m);return m
   });
   let used=0;
   function take(g,map,x,y,z,w,h,d,color,alpha,power=1){
    if(alpha<.006||used===count)return;
    const m=items[used++],mat=m.material;
-   m.geometry=g;active(m,true);m.position.set(x,y,z);m.scale.set(w,h,d);
+   m.geometry=g;m.renderOrder=0;active(m,true);m.position.set(x,y,z);m.scale.set(w,h,d);
    m.quaternion.copy(camera.quaternion);
    mat.map=map;mat.opacity=alpha;mat.color.setHex(ir&&glow?0xffffff:color).multiplyScalar(power);
    return m
@@ -377,10 +398,10 @@ function particles(scene,tex,events,beams,age){
   take.clear=()=>{while(used)active(items[--used],false)};
   return take
  }
- const cloud=pool(112,false,true),glow=pool(120,true,true),solid=pool(110,false,false);
+ const cloud=pool(112,false,true),glow=pool(120,true,true),solid=pool(110,false,false),flat=pool(16,false,true,'.02');
  function clear(){
   for(const mesh of batches){mesh.count=0;active(mesh,false)}
-  cloud.clear();glow.clear();solid.clear();light.intensity=0
+  cloud.clear();glow.clear();solid.clear();flat.clear();light.intensity=0
  }
  function flash(x,y,z,intensity){
   if(intensity>light.intensity){light.position.set(x,y,z);light.intensity=intensity}
@@ -393,28 +414,28 @@ function particles(scene,tex,events,beams,age){
   attribute.needsUpdate=true
  }
  function sheet(name,count){
-  const smoke=name==='smoke',grid=name==='muzzle'?4:8;
-  const small=grid===8&&globalThis.matchMedia?.('(pointer:coarse)').matches;
+  const smoke=name==='smoke',dust=name==='dust',ball=name==='blast'||name==='burst',grid=name==='muzzle'?4:dust||name==='burst'?5:8;
+  const small=grid!==4&&globalThis.matchMedia?.('(pointer:coarse)').matches;
   const map=new T.TextureLoader().load('fx-'+name+(small?'-s':'')+'.webp');
   map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
-  const geo=plane.clone(),state=new T.InstancedBufferAttribute(new Float32Array(count*3),3);
+  const geo=plane.clone(),state=new T.InstancedBufferAttribute(new Float32Array(count*4),4);
   geo.setAttribute('phase',state);
   const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,premultipliedAlpha:true,
-   uniforms:{sheetMap:{value:map}},
+   uniforms:{sheetMap:{value:map},...veil},
    vertexShader:`
-    attribute vec3 phase;
+    attribute vec4 phase;
     varying vec2 coord;
-    varying vec3 info;
+    varying vec3 info,airW;
     varying float height;
     void main(){
      vec4 world=modelMatrix*instanceMatrix*vec4(position,1.);
-     height=world.y;coord=uv;info=phase;
+     airW=world.xyz;height=world.y-phase.w;coord=uv;info=phase.xyz;
      gl_Position=projectionMatrix*viewMatrix*world;
     }`,
-   fragmentShader:`
+   fragmentShader:veilGLSL+`uniform vec3 keyLight,fillLight;
     varying vec2 coord;
-    varying vec3 info;
+    varying vec3 info,airW;
     varying float height;
     uniform sampler2D sheetMap;
     vec4 sampleFrame(float i){
@@ -425,23 +446,25 @@ function particles(scene,tex,events,beams,age){
     }
     void main(){
      float i=floor(info.x);
-     vec4 c=mix(sampleFrame(i),sampleFrame(mod(i+1.,64.)),fract(info.x));
+     vec4 c=mix(sampleFrame(i),sampleFrame(${grid===5?'min(i+1.,24.)':'mod(i+1.,64.)'}),fract(info.x));
      vec3 rgb=c.rgb/max(.001,c.a);
      float a=c.a;
-     ${smoke?`a=1.-pow(1.-a,4.);rgb*=.13+.34*coord.y+.1*(1.-coord.x);
-      rgb+=vec3(.75,.2,.035)*pow(info.z,4.)*pow(1.-coord.y,2.);`:name==='blast'?`
+     ${smoke?`a=1.-pow(1.-a,4.);rgb*=fillLight*(.2+.08*coord.y)+keyLight*(.42*coord.y+.14*(1.-coord.x));
+      rgb+=vec3(.75,.2,.035)*pow(info.z,4.)*pow(1.-coord.y,2.);`:dust?`rgb=dot(rgb,vec3(.4,.4,.2))*mix(vec3(1.,.86,.68),vec3(1.12,.8,.5),info.z)*(fillLight*(.3+.12*coord.y)+keyLight*(.1+.5*coord.y))*mix(.5,1.,smoothstep(.15,.7,keyLight.g));`:ball?`
       // Fire inside the ball glows, its smoke only covers.
-      float lum=dot(rgb,vec3(.4,.5,.1));rgb*=.75+1.5*smoothstep(.12,.8,lum);`:'rgb*=2.6;'}
-     a*=info.y*smoothstep(-.02,.32,height);
+      float lum=dot(rgb,vec3(.4,.5,.1));float fire=smoothstep(.12,.8,lum);float lit=smoothstep(.15,.95,coord.y+.35*(.5-coord.x));
+      rgb=mix(rgb*(fillLight*.8+keyLight*(.5+2.6*lit))+(fillLight*.012+keyLight*.05*lit),rgb,smoothstep(.1,.3,lum))*(.75+1.5*fire);`:'rgb*=2.6;'}
+     a*=info.y*smoothstep(-.02,.32,height)*veilSoft(${name==='muzzle'?'.1':'.6'});
+     if(on>.5){vec4 h=airAt(cameraPosition,airW);rgb=${smoke||dust||ball?'mix(rgb,h.rgb,h.a)':'rgb*(1.-h.a)'};}
      gl_FragColor=vec4(rgb,1.);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
-     gl_FragColor=vec4(gl_FragColor.rgb*a,${smoke||name==='blast'?'a':'0.'});
+     gl_FragColor=vec4(gl_FragColor.rgb*a,${smoke||dust||ball?'a':'0.'});
     }`
   });
   const mesh=new T.InstancedMesh(geo,material,count);
   state.setUsage(T.DynamicDrawUsage);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  mesh.count=0;mesh.frustumCulled=false;mesh.renderOrder=smoke?1:2;
+  mesh.count=0;mesh.frustumCulled=false;mesh.renderOrder=smoke||dust?1:2;
   batches.push(mesh);root.add(mesh);
   return (x,y,z,w,h,frame,angle,alpha,heat=0)=>{
    if(ir||!map.image?.width)return false;
@@ -449,11 +472,11 @@ function particles(scene,tex,events,beams,age){
    const j=mesh.count++;
    pose.position.set(x,y,z);pose.scale.set(w,h,1);
    pose.quaternion.copy(camera.quaternion);pose.rotateZ(angle);pose.updateMatrix();
-   mesh.setMatrixAt(j,pose.matrix);state.setXYZ(j,frame,alpha,heat);
+   mesh.setMatrixAt(j,pose.matrix);state.setXYZW(j,frame,alpha,heat,ground(x,z));
    return true
   }
  }
- const plume=sheet('smoke',320),flare=sheet('blast',48),tongue=sheet('flame',12),muzzle=sheet('muzzle',26);
+ const plume=sheet('smoke',320),flare=sheet('blast',48),burst2=sheet('burst',24),grit=sheet('dust',200),tongue=sheet('flame',12),muzzle=sheet('muzzle',26);
  function flame(x,y,z,w,h,phase,angle,alpha){
   const ready=atlas.image?.width&&!ir;
   glow(ready?frames[Math.min(15,phase*16|0)]:plane,ready?atlas:ir?white:fire[0],
@@ -461,22 +484,28 @@ function particles(scene,tex,events,beams,age){
  }
  function blast(e,t){
   const {p,scale:k}=e,x=p.x,y=p.y,z=p.z;
-  if(y<3.5)cloud(plane,soot,x,.045,z,6*k,5*k,1,0x645953,.95*smooth(e.end-t))?.rotation.set(-Math.PI/2,e.seed,0,'YXZ');
+  const {floor}=e;const sea=floor<-.4;if(y-floor<3.5&&!sea)cloud(plane,soot,x,floor+.06,z,6*k,5*k,1,0x645953,.95*smooth(e.end-t))?.quaternion.setFromUnitVectors(bz.set(0,0,1),bx.set(ground(x-1.5,z)-ground(x+1.5,z),3,ground(x,z-1.5)-ground(x,z+1.5)).normalize());
   if(t<.42){
    const a=Math.exp(-12*t);
    flash(x,y+.9,z,390*k*a);
    glow(plane,hot,x,y,z,7*k,7*k,1,0xffc878,a,4);
    glow(plane,hot,x,y,z,14*k,.38*k,1,0xffaf65,a,5)
   }
-  for(let i=0;i<20&&t<1.6&&y<3.5;i++){
+  for(let i=0;i<20&&t<1.6&&y-floor<3.5;i++){
    const a=e.seed+tau*i/20,r=k*(.4+6*ease(t,4)),w=k*(1+3*t);
-   cloud(plane,dust[i%3],x+r*Math.cos(a),.12+t*.32,z+r*Math.sin(a),w,w*.54,1,0xada599,.68*smooth(1-t/1.6))?.rotateZ(.15*Math.sin(a))
+   const alpha=smooth(1-t/1.6);
+   if(sea){const u=t/1.6,H=k*(2.2+1.5*Math.sin(i*5+e.seed))*Math.sin(Math.PI*Math.min(1,.12+u)),q=k*(1+(i%3)*.75)*(1+.5*u),o=cloud(plane,spray,x+q*Math.cos(a),SEA+H*.46,z+q*Math.sin(a),k*(2+.9*Math.sin(i*7+e.seed)+1.4*u),H,1,0xffffff,.62*alpha);if(o)o.renderOrder=3;continue}
+   if(!grit(x+r*Math.cos(a),floor+.35+t*.5,z+r*Math.sin(a),w*1.5,w*1.15,10+(i*5+t*7)%14,(i%5-2)*.2,.62*alpha*smooth(t*9)))
+    cloud(plane,dust[i%3],x+r*Math.cos(a),floor+.12+t*.32,z+r*Math.sin(a),w,w*.54,1,0xada599,.68*alpha)?.rotateZ(.15*Math.sin(a))
   }
+  if(sea&&t<1.6)for(let i=0;i<2;i++){const w=k*(2.4+(7-2.5*i)*ease(t,2.5));flat(plane,foam,x,SEA+.06+.02*i,z,w,w,1,0xffffff,.9*smooth(1-t/1.6))?.rotation.set(-Math.PI/2,0,e.seed+i)}
   for(let i=0;i<(e.strike?2:1);i++){
    const u=(t-i*.09)/2.3;
    if(u<0||u>=1)continue;
    const X=x+i*k,Y=y+k*(1.55+u),w=k*(11.5-2.5*i)*(1+.25*u);
-   if(!flare(X,Y+u*1.4*k,z,w,w,9+54*Math.pow(u,.8),i*2.4,smooth((1-u)*2.6)))flame(X,Y,z,w*.6,w*.6,Math.min(1,u*1.6),i*.28,1-u)
+   // Two different clouds take turns, so neighbouring blasts do not look alike.
+   const other=(i+(e.seed*50|0))%2,done=other?burst2(X,Y+u*1.4*k,z,w*1.12,w*1.12,2+22*Math.pow(u,.8),i*2.4+e.seed*.1,smooth((1-u)*2.6)):flare(X,Y+u*1.4*k,z,w,w,9+54*Math.pow(u,.8),i*2.4,smooth((1-u)*2.6));
+   if(!done)flame(X,Y,z,w*.6,w*.6,Math.min(1,u*1.6),i*.28,1-u)
   }
   for(let i=0;i<e.puffs.length;i++){
    const l=e.puffs[i],u=t-l.delay;
@@ -489,7 +518,7 @@ function particles(scene,tex,events,beams,age){
   }
  }
  function fragments(e,t){
-  const {p,kind}=e,wood=kind==='wood',stone=kind==='concrete';
+  const {p,kind,floor}=e,wood=kind==='wood',stone=kind==='concrete';
   for(let i=0;i<e.chips.length;i++){
    const c=e.chips[i],u=t-c.delay;
    if(u<0||u>=c.life)continue;
@@ -497,33 +526,42 @@ function particles(scene,tex,events,beams,age){
    let y=p.y+(c.y+g)*h-g*u;
    const w=c.size,fade=smooth((c.life-u)*5);
    if(c.ember){
-    if(y<0)continue;
+    if(y<floor)continue;
     dir.set(c.x,(c.y+g)-g*Math.exp(c.k*u),c.z).applyQuaternion(inverse);
     glow(plane,hot,x,y,z,w*2,w*14,1,0xff8129,fade,6)?.rotateZ(-Math.atan2(dir.x,dir.y))
    }else{
     // Solve first ground contact once and damp the rebound.
-    if(y<w){
+    if(y<floor+w){
      if(c.contact===undefined){
       let lo=0,hi=u;
       for(let j=0;j<12;j++){
        const v=(lo+hi)/2;
-       if(p.y+(c.y+g)*ease(v,c.k)/c.k-g*v>w)lo=v;else hi=v
+       if(p.y+(c.y+g)*ease(v,c.k)/c.k-g*v>floor+w)lo=v;else hi=v
       }
       c.contact=hi;c.rebound=.36*(g-(c.y+g)*Math.exp(-hi*c.k))
      }
-     const v=u-c.contact;y=w+Math.max(0,v*(c.rebound-4.905*v))
+     const v=u-c.contact;y=floor+w+Math.max(0,v*(c.rebound-4.905*v))
     }
-    solid(box,null,x,y,z,w,w*(wood?5:1.6),w*.73,wood?0xa47647:stone?0x98958e:0x40382e,fade)?.rotation.set(c.angle,12*u,18*u)
+    solid(box,null,x,y,z,w,w*(wood?5:kind==='water'?1:1.6),w*.73,wood?0xa47647:stone?0x98958e:kind==='water'?0xd4dfe3:0x40382e,fade)?.rotation.set(c.angle,12*u,18*u)
    }
   }
  }
  function impact(e,t){
+  if(e.kind==='water'){
+   // A narrow column of spray and a ring that spreads over the water.
+   const {p}=e,u=t/e.end;
+   const rise=Math.sin(Math.PI*Math.min(1,.1+u*1.1));
+   for(let i=0;i<4;i++){const h=(1.55-.3*i)*rise,w=.34+.09*i+.45*u;cloud(plane,spray,p.x+.09*Math.sin(i*4+e.seed),p.y+h*.47,p.z+.09*Math.cos(i*5+e.seed),i%2?-w:w,h,1,0xffffff,.9*smooth(1-u))}
+   for(let i=0;i<2;i++){const w=.35+(1.9-.7*i)*ease(t,3);flat(plane,foam,p.x,p.y+.04+.01*i,p.z,w,w,1,0xffffff,.85*smooth(1-u))?.rotation.set(-Math.PI/2,0,e.seed+i)}
+   return
+  }
   const {p,kind}=e,metal=kind==='metal',stone=kind==='concrete',wood=kind==='wood';
   const h=ease(t,8),w=.26+1.05*h;
   if(t<.09)glow(plane,hot,p.x,p.y,p.z,.34,.34,1,0xffd9a0,smooth(1-t/.09),5);
   if(metal)glow(plane,hot,p.x,p.y,p.z,.48,.48,1,0xffcc88,smooth(1-t*8),6);
   for(let i=0;i<3;i++){
    const a=e.seed+i*2.35;
+   if(!metal&&!e.hit&&grit(p.x+.18*h*Math.cos(a)+.24*t,p.y+.2*h*(1+i),p.z+.18*h*Math.sin(a),w*1.5,w*1.5,8+i*3+t*9,a,.7*smooth(1-t/e.end),wood?1:0))continue;
    cloud(plane,metal||stone||e.hit?smoke[i]:dust[i],p.x+.18*h*Math.cos(a)+.24*t,p.y+.14*h*(1+i),p.z+.18*h*Math.sin(a),
     w,w,1,wood?0xbe915e:0xffffff,(metal?.22:.68)*smooth(1-t/e.end),stone?3:1)?.rotateZ(a+t)
   }
@@ -533,11 +571,12 @@ function particles(scene,tex,events,beams,age){
   dir.subVectors(b,a);
   const len=dir.length();dir.normalize();
   // The bullet is a glowing streak that really travels from the muzzle to the hit, with a thin
-  // trail of hot air behind it. Every round of the player's shows, one in two of the others'.
+  // trail of hot air behind it. Every third round of the player's is a tracer, every fourth of the others'.
   const own=e.side==='player',head=t*SPEED,reach=Math.min(head,len);
-  if(own||e.serial%2===0){
-   const tail=Math.max(0,head-(own?4.6:3.4)),near=camera.position.distanceTo(local.copy(a).addScaledVector(dir,reach));
-   if(tail<len)beam(a,dir,tail,reach,Math.max(.034,near*.0034),e.side==='enemy'?0xff6027:0xffc06a,1,9);
+  const lit=e.serial%(own?3:4)===0;
+  if(own||lit){
+   const tail=Math.max(0,head-(own?8:6)),near=camera.position.distanceTo(local.copy(a).addScaledVector(dir,reach));
+   if(lit&&tail<len)beam(a,dir,tail,reach,Math.max(.034,near*.0034),e.side==='enemy'?0xff6027:0xffc06a,1,9);
    beam(a,dir,0,reach,Math.max(.03,near*.0022),0xfff0d8,(own?.6:.32)*smooth(1-(t-.05)/.34),1)
   }
   if(t<.13){
@@ -554,7 +593,7 @@ function particles(scene,tex,events,beams,age){
   const d=.27+t*.53,w=.18+t*.82;
   cloud(plane,smoke[2],a.x+dir.x*d+.26*t,a.y+dir.y*d+.55*t,a.z+dir.z*d,w,w,1,0xffffff,.29*smooth(1-t/e.end),3);
   solid(shell,null,a.x-dir.x*.43-dir.z*t*1.9,a.y+1.6*t-4.905*t*t,a.z-dir.z*.43+dir.x*t*1.9,
-   1,1,1,0xd1a054,smooth((e.end-t)*10))?.rotation.set(t*31,e.angle,t*19)
+   1,1,1,0xd1a054,smooth((e.end-t)*10),Math.max(.3,Math.min(1,veil.keyLight.value.r/.9)))?.rotation.set(t*31,e.angle,t*19)
  }
  const local=new T.Vector3(),bx=new T.Vector3(),bz=new T.Vector3(),basis=new T.Matrix4();
  // A ribbon along a line in space, turned to the camera about its own axis.

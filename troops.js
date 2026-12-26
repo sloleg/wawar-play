@@ -39,7 +39,7 @@ export async function loadTroops(mobile){
   if(k!=='reload')tracks.push(new T.VectorKeyframeTrack('Hips.position',times,Float32Array.from({length:F*3},(_,i)=>H[i%(c.n*3)])));
   clips[k]=new T.AnimationClip(k,(F-1)/30,tracks);clips[k].stride=c.stride
  }
- for(const [n,g] of Object.entries(meta.guns)){const q=g.parts[0],geo=geometry(q);geo.boundingSphere=null;geo.computeBoundingSphere();if(n==='ak74'){const uv=geo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,1-uv.getY(i))}guns[n]={geo,mat:mats[n],muzzle:new T.Vector3(...g.muzzle)}}
+ for(const [n,g] of Object.entries(meta.guns)){const q=g.parts[0],geo=geometry(q);geo.boundingSphere=null;geo.computeBoundingSphere();if(n==='ak74'){const uv=geo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,1-uv.getY(i))}const all=geo.index.array,cut=all.length-(g.mag??0),mag=geo.clone();geo.setIndex(new T.BufferAttribute(all.slice(0,cut),1));mag.setIndex(new T.BufferAttribute(all.slice(cut),1));guns[n]={geo,mag,mat:mats[n],muzzle:new T.Vector3(...g.muzzle)}}
  await loadMoves(m.joints);
  return data={man,guns,clips,mats}
 }
@@ -69,8 +69,8 @@ export function trooper(role='player',hostile=false){
  band[tape]??=new T.MeshStandardMaterial({color:tape,roughness:.62,side:T.DoubleSide});
  for(const {geo,mat,who:only} of man.parts){if(only&&!only.includes(who))continue;const o=new T.SkinnedMesh(geo,mat==='band'?band[tape]:mats[mat==='hair'?mat:who+mat]);o.castShadow=o.receiveShadow=true;o.bind(skeleton,new T.Matrix4);o.boundingSphere=geo.boundingSphere.clone();root.add(o)}
  if(gunName){
-  const g=guns[gunName],gun=new T.Mesh(g.geo,g.mat),pistol=sidearm();gun.castShadow=true;pistol.visible=false;root.add(gun,pistol);
-  return armed({root,joints:bones,by,gun,pistol,muzzle:g.muzzle,size,handguard:gunName==='ak74'?.02:0,seed:man.count=(man.count??0)+1.7})
+  const g=guns[gunName],gun=new T.Mesh(g.geo,g.mat),pistol=Object.assign(sidearm(),{name:'sidearm'}),mag=new T.Mesh(g.mag,g.mat),clip=new T.Mesh(new T.BoxGeometry(.024,.1,.034),new T.MeshStandardMaterial({color:0x2b2d2e,roughness:.5,metalness:.4}));gun.castShadow=mag.castShadow=true;clip.geometry.translate(0,-.045,.006);gun.add(mag);pistol.add(clip);pistol.visible=false;root.add(gun,pistol);
+  return armed({root,joints:bones,by,gun,pistol,mags:{rifle:mag,pistol:clip},muzzle:g.muzzle,size,handguard:gunName==='ak74'?.02:0,seed:man.count=(man.count??0)+1.7})
  }
  const mixer=new T.AnimationMixer(root),acts={};
  for(const k of Object.keys(clips)){const a=acts[k]=mixer.clipAction(clips[k]);a.setEffectiveWeight(0);a.play();if(k==='death'||k==='fall'||k==='reload'){a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true}}

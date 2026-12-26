@@ -5,7 +5,7 @@ import {roles, teams, clamp, distance, vec} from './rules.js'
 
 let spread = 14
 
-export function drawHUD(ctx, game, camera, input, hitTime, pick) {
+export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1) {
   if (game.replay || game.winner !== null) return
   const w = innerWidth, h = innerHeight
   const player = game.player
@@ -28,7 +28,7 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick) {
     const x = clamp(point.x, 62, w - 62)
     const belowScore = w <= 720 || h <= 620 ? 93 : 119
     const y = clamp(point.y - 36, airborne ? 120 : belowScore, h - 126)
-    ctx.fillStyle = '#0c1116d6'
+    ctx.fillStyle = '#141312d6'
     ctx.fillRect(x - 53, y - 18, 106, 24)
     ctx.fillStyle = teams[1].color
     ctx.fillText('СЕВЕР · ' + Math.round(distance(origin, base.pos)) + ' м', x, y - 2)
@@ -38,7 +38,9 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick) {
     ctx.lineTo(x, y + 15)
     ctx.fill()
   }
-  for (const actor of game.units) {
+  // The nearest soldier keeps the name, one that would cover it goes without.
+  const named = []
+  for (const actor of [...game.units].sort((a, b) => distance(origin, a.pos) - distance(origin, b.pos))) {
     if (!actor.hp || (actor === player && !airborne)) continue
     const d = distance(origin, actor.pos)
     if (actor.team && (d > (actor.crouch ? 12 : 32) || game.nav.blocked(origin, bodyPoint(actor)))) continue
@@ -46,8 +48,11 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick) {
     if (!label || d > 45) continue
     const {x,y} = label
     ctx.fillStyle = teams[actor.team].color
-    if (d < 21 || !actor.team) ctx.fillText(actor.name, x, y - 7)
-    ctx.fillStyle = '#15232c'
+    if ((d < 21 || !actor.team) && !named.some(n => Math.abs(n.x - x) < 52 && Math.abs(n.y - y) < 20)) {
+      named.push({x, y})
+      ctx.fillText(actor.name, x, y - 7)
+    }
+    ctx.fillStyle = '#141312'
     ctx.fillRect(x - 12, y - 3, 24, 5)
     ctx.fillStyle = teams[actor.team].color
     ctx.fillRect(x - 11, y - 2, 22 * actor.hp / roles[actor.role].health, 3)
@@ -72,27 +77,29 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick) {
     spread += (wide - spread) * 0.3
     const gap = Math.max(5, spread)
     ctx.translate(x, y)
-    ctx.strokeStyle = player.throwing ? '#ffc259' : '#fff'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    for (let i = 0; i < 4; i++) {
-      ctx.moveTo(gap, 0)
-      ctx.lineTo(gap + 9, 0)
-      ctx.rotate(Math.PI / 2)
-    }
-    ctx.stroke()
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(-1.5, -1.5, 3, 3)
-    if (game.time - hitTime < 0.22) {
-      ctx.strokeStyle = '#ff775a'
+    // Every mark has a dark edge, so it reads against the sky too.
+    ctx.shadowBlur = 0
+    const mark = (color, from, to, slant, width = 2) => {
       ctx.beginPath()
       for (let i = 0; i < 4; i++) {
-        ctx.moveTo(6, 6)
-        ctx.lineTo(13, 13)
+        ctx.moveTo(from, slant ? from : 0)
+        ctx.lineTo(to, slant ? to : 0)
         ctx.rotate(Math.PI / 2)
       }
+      ctx.strokeStyle = '#000000a0'
+      ctx.lineWidth = width + 2
+      ctx.stroke()
+      ctx.strokeStyle = color
+      ctx.lineWidth = width
       ctx.stroke()
     }
+    mark(player.throwing ? '#eda330' : '#fff', gap, gap + 9, false)
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(-1.5, -1.5, 3, 3)
+    // White for a hit, larger and red for a kill. Both wait for the round to arrive.
+    const hit = game.time - hitTime, kill = game.time - killTime
+    if (kill >= 0 && kill < 0.5) mark('#ff5a3c', 7, 17 + 5 * Math.max(0, 1 - kill * 6), true, 3)
+    else if (hit >= 0 && hit < 0.22) mark('#fff', 6, 12 + 4 * Math.max(0, 1 - hit * 9), true)
   }
   ctx.restore()
 }

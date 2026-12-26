@@ -2,7 +2,7 @@ import {drawTransmission,updateSignal} from './transmission.js';
 import {attitude,descentSpeed,drain,flightStep,remaining,restingHeight,signalStrength} from './fpv.js';
 import {angleDelta,facing,startJump,turn,updateJump} from './motion.js';
 import {accuracy,bodyPoint,crosshair,frameOverhead,scatter,sight,shot} from './aim.js';
-import {makeEffects} from './effects.js';
+import {makeEffects,SPEED} from './effects.js';
 import * as T from './three.js';
 import {makeView} from './engine.js';
 import {landscape,wreck,hurt,rally} from './world.js';
@@ -371,7 +371,7 @@ function shoot(p,auto=false){
  queued=null;ammo--;trigger=.163;shotAt=time;quiet=0;hero.shoot?.(b);const tip=hero.muzzle?.();if(tip)a.copy(tip);else a.addScaledVector(b.clone().sub(a).normalize(),.75);
  const wide=scatter('rifle',gunState())*(auto?.4:1);bloom=Math.min(accuracy.rifle.most,bloom+accuracy.rifle.climb);
  const impact=shot(nav,a,b,targets(),wide);o=impact.victim;if(aiming||shoulder){camPitch-=.005;yaw+=(Math.random()-.5)*.005}
- const flight=view.gpu?a.distanceTo(impact.point)/150:0;
+ const flight=view.gpu?a.distanceTo(impact.point)/SPEED:0;
  effects.trace(a,impact.point,'player',time);
  effects.burst(impact.point,o?'hit':world.surface?.(impact.point)??'dust',time+flight);
  if(o){hitAt=time+flight;hitKill=o===threat?threatLife<=1:o.life<=1}

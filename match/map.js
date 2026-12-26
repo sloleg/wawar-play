@@ -68,7 +68,7 @@ export function tacticalMap(world) {
       c.strokeStyle = '#152129'
       c.stroke()
     }
-    c.fillStyle = '#ffcb63'
+    c.fillStyle = '#eda330'
     for (const mine of game.mines) if (!mine.actor.team) c.fillRect(mine.pos.x - k / 2, mine.pos.z - k / 2, k, k)
     c.save()
     c.translate(here.x, here.z)

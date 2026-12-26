@@ -6,14 +6,8 @@ import {maps} from './worlds.js'
 
 export const $ = id => document.getElementById(id)
 const svg = name => '<svg><use href="#' + name + '"/></svg>'
-const art = paths => '<svg viewBox="0 0 80 46">' + paths + '</svg>'
-const icons = {
-  ...window.gear,
-  shield: art('<path fill="#8d9a89" d="M40 1 59 8 56 29 40 45 24 29 21 8Z"/><path fill="#343f3b" d="M40 5 55 11 52 27 40 40 28 27 25 11Z"/><path fill="#c6bd92" d="M40 8 52 13 50 25 40 36Z"/><path fill="#647253" d="M40 8 28 13 30 25 40 36Z"/>'),
-  pistol: art('<path fill="#555e60" d="M12 9H71V22H45L37 29H29L26 42H10L17 20H12Z"/><path fill="#a5abad" d="M12 8H71V14H12Z"/><path fill="#262b2c" d="M19 21H31L25 40H13Z"/><path fill="#121619" d="M33 21H42L37 26H32Z"/>'),
-  mine: art('<ellipse fill="#252921" cx="40" cy="27" rx="26" ry="12"/><ellipse fill="#75835a" cx="40" cy="23" rx="26" ry="11"/><ellipse fill="#363f2b" cx="40" cy="21" rx="15" ry="7"/><ellipse fill="#d3b362" cx="40" cy="18" rx="10" ry="4"/>'),
-  grenade: art('<ellipse fill="#72805a" cx="39" cy="28" rx="14" ry="16"/><path stroke="#354231" stroke-width="2" d="M27 21H51M26 28H52M27 35H51M34 14V42M44 14V42"/><path fill="#9a9d97" d="M32 6H49L59 24 55 26 46 12H32Z"/><circle fill="none" stroke="#d3aa5e" stroke-width="2" cx="30" cy="8" r="6"/>')
-}
+const pic = name => '<img src="ui-' + name + '.webp" alt="">'
+const icons = {rifle:pic('rifle'), pistol:pic('pistol'), fpv:pic('drone'), kit:pic('medkit'), shield:pic('armor'), mine:pic('mine'), grenade:pic('grenade')}
 const labels = {rifle:'АК-12', pistol:'Пистолет', aid:'Лечение', fpv:'Кейс FPV', mine:'Мина', grenade:'Граната'}
 const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
 const mobile = matchMedia('(pointer:coarse)').matches
@@ -49,7 +43,7 @@ export function lobby() {
       selected = key
       for (const child of $('roles').children) child.setAttribute('aria-pressed', child === button)
       $('description').textContent = mobile && key === 'assault'
-        ? 'Коснитесь малого прицела для точной стрельбы. Сверху пули разлетаются шире.'
+        ? 'Коснитесь малого прицела для точной стрельбы. От бедра пули разлетаются шире.'
         : role.hint
     }
     $('roles').appendChild(button)
@@ -114,7 +108,7 @@ export function makeUI(world, rig, start) {
   let map, place
   const feed = []
   let noticeUntil = 0, nextMap = 0, nextScore = 0
-  const ui = {game: null, paused: false, show, modal, score, update, begin, event, clear: () => {}}
+  const ui = {game: null, paused: false, show, modal, score, update, begin, event, clear: () => {}, capture: () => {}, home: () => {}}
   function show(world) {
     place = world
     map = world.tactical ??= tacticalMap(world)
@@ -133,6 +127,7 @@ export function makeUI(world, rig, start) {
     $('name').textContent = role.title
     game.notice = 'Сбейте сетку северного опорника'
     ui.clear()
+    ui.capture(true)
   }
 
   function score(show) {
@@ -146,6 +141,7 @@ export function makeUI(world, rig, start) {
     ui.clear()
     ui.paused = !!type
     $('modal').hidden = !type
+    ui.capture(!type)
     if (!type) return
     const result = type === 'result'
     $('close').hidden = result
@@ -163,9 +159,9 @@ export function makeUI(world, rig, start) {
         ['Слева', 'Движение'], ['Свайп', 'Обзор'], ['Малый прицел', 'Прицелиться'],
         ['Большой прицел', 'Огонь / подрыв'], ['Взлёт / снижение и посадка', '+ / −']
       ] : [
-        ['Движение / бег', 'WASD / Shift'], ['Присесть', 'C'], ['Прыжок', 'Пробел'], ['Обзор', 'СКМ / стрелки'],
+        ['Движение / бег', 'WASD / Shift'], ['Присесть', 'C'], ['Прыжок', 'Пробел'], ['Обзор', 'Мышь / стрелки'], ['Дальность камеры', 'Колесо'],
         ['Прицел / огонь', 'ПКМ / ЛКМ'], ['Снаряжение', '1 · 2 · 3'], ['Перезарядка', 'R'],
-        ['Полёт', 'WASD'], ['Взлёт / снижение и посадка', 'R / F'], ['Подрыв здесь', 'ЛКМ / E'], ['Карта / счёт', 'M / Tab']
+        ['Полёт', 'WASD'], ['Взлёт / снижение и посадка', 'R / F'], ['Подрыв здесь', 'ЛКМ / E'], ['Карта / счёт', 'M / Tab'], ['Звук', 'N'], ['Пауза и мышь', 'Esc']
       ]
       $('content').innerHTML = brief + '<p>' + roles[g.player.role].hint +
         '</p><dl>' + rows.map(([a,b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') + '</dl>'
@@ -255,7 +251,7 @@ export function makeUI(world, rig, start) {
     $('aim').classList.toggle('on', p.aimed)
     $('run').classList.toggle('on', p.sprint)
     $('crouch').classList.toggle('on', p.crouch)
-    markup($('bullets'), '<b>' + p.ammo[p.weapon] + '</b>' + (p.reloadAt ? 'Смена…' : guns[p.weapon].title) + '<kbd>R</kbd>')
+    markup($('bullets'), '<b>' + p.ammo[p.weapon] + '</b>' + pic('ammo') + (p.reloadAt ? 'Смена…' : guns[p.weapon].title) + '<kbd>R</kbd>')
     markup($('health'), svg('cross') + '<i style="--hp:' + p.hp / roles[p.role].health * 100 + '%"></i>' + p.hp +
       (p.armor ? '<span>◆ ' + p.armor + '</span>' : ''))
     for (const button of $('inventory').children) {
@@ -283,6 +279,7 @@ export function makeUI(world, rig, start) {
     ui.game = null
     $('modal').hidden = $('hud').hidden = true
     $('lobby').hidden = false
+    ui.home()
   }
   $('full').hidden = !document.fullscreenEnabled
   $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()

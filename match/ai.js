@@ -36,7 +36,8 @@ function cover(game, bot, enemy) {
   for (const b of game.barriers) {
     if (b.h < 1 || b.w < 1 || distance(b, bot.pos) > 8) continue
     const away = vec(b.x - threat.x, 0, b.z - threat.z).normalize()
-    const p = vec(b.x, 0.86, b.z).addScaledVector(away, Math.min(b.d, b.w) * 0.5 + 0.8)
+    const p = vec(b.x, 0, b.z).addScaledVector(away, Math.min(b.d, b.w) * 0.5 + 0.8)
+    p.y = game.nav.ground(p.x, p.z) + 0.86
     const d = distance(p, bot.pos)
     if (d < score && !game.nav.solid(p.x, p.z) && game.nav.blocked(threat, p)) {
       best = p
@@ -148,7 +149,8 @@ function pilot(game, bot, dt) {
   const controls = {}
   if (f) {
     const d = distance(f.pos, bot.destination)
-    if (d < 1.3 && f.pos.y < 2.8) controls.detonate = true
+    const low = game.nav.ground(bot.destination.x, bot.destination.z)
+    if (d < 1.3 && f.pos.y - low < 2.8) controls.detonate = true
     else if (f.pos.y < game.cruise && d > 18) controls.up = 1
     else {
       f.pitch = d < 18 ? Math.atan2(f.pos.y - bot.destination.y, d) : 0

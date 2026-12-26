@@ -21,7 +21,7 @@ export function traceSegment(nav, from, to, targets, radius = 0) {
   let t = wall?.t ?? 1
   let victim = null
   let base = wall?.base
-  if (to.y < 0 && from.y >= 0) {
+  if (!nav.land && to.y < 0 && from.y >= 0) {
     const floor = from.y / (from.y - to.y)
     if (floor < t) {
       t = floor
@@ -50,10 +50,13 @@ export function traceSegment(nav, from, to, targets, radius = 0) {
   return {point: from.clone().lerp(to, t), victim, base, blocked: t < 1 || !!victim || !!wall}
 }
 
-export function sight(nav, camera, pixel, width, height, targets) {
-  const origin = camera.position
+// `skip` metres right in front of the camera are ignored: that is what stands
+// beside or behind the soldier, not in front of the weapon.
+export function sight(nav, camera, pixel, width, height, targets, skip = 0) {
+  const origin = camera.position.clone()
   const direction = new Vector3(2 * pixel.x / width - 1, 1 - 2 * pixel.y / height, 0.5)
     .unproject(camera).sub(origin).normalize()
+  origin.addScaledVector(direction, skip)
   return traceSegment(nav, origin, origin.clone().addScaledVector(direction, 110), targets)
 }
 

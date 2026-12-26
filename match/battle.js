@@ -1,4 +1,4 @@
-import {facing, startJump, turn, updateJump} from '../motion.js'
+import {facing, startFall, startJump, turn, updateJump} from '../motion.js'
 import {obstacleBox} from '../path3.js'
 import {roles, teams, guns, forts, fortHealth, netHealth, netSize, bearing, distance, vec, forward} from './rules.js'
 import {fire, heal, reload, placeMine, throwGrenade, updateExplosives} from './combat.js'
@@ -12,8 +12,8 @@ function spawn(game, unit) {
   const {turn} = game.bases[unit.team]
   const kit = roles[unit.role]
   Object.assign(unit, {
-    pos, yaw: turn, speed: 0, heading: turn,
-    look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, airborne: false, steady: false, pendingShot: null,
+    pos, floor: pos.y, yaw: turn, speed: 0, heading: turn,
+    look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, airborne: false, raised: false, held: false, steady: false, pendingShot: null,
     hp: kit.health, armor: kit.armor, weapon: kit.items[0],
     ammo: {rifle: guns.rifle.size, pistol: guns.pistol.size}, reloadAt: 0,
     mines: 2, grenades: 3, useAt: 0, fireAt: 0, shieldUntil: game.time + 2.5,
@@ -28,7 +28,7 @@ function spawn(game, unit) {
 
 export function createBattle(world, role, random = Math.random) {
   const bases = (world.forts ?? forts).map(b => ({
-    team: b.base, turn: b.turn, pos: vec(b.x, 1.5, b.z), hp: fortHealth, hurtAt: -10,
+    team: b.base, turn: b.turn, pos: vec(b.x, 1.5 + (b.y ?? 0), b.z), hp: fortHealth, hurtAt: -10,
     net: netHealth, cover: obstacleBox({...b, ...netSize, a: b.turn})
   }))
   const game = {
@@ -46,13 +46,13 @@ export function createBattle(world, role, random = Math.random) {
       const point = game.nav.path(start.x, start.z, x, z).at(-1) || {x, z}
       const actor = {
         id: game.units.length, team, role: key, name: teams[team].names[i],
-        spawn: vec(point.x, 0, point.z), kills: 0, deaths: 0, damage: 0, healAt: 0, droneAt: 0
+        spawn: vec(point.x, world.nav.ground(point.x, point.z), point.z), kills: 0, deaths: 0, damage: 0, healAt: 0, droneAt: 0
       }
       if (world.rally) {
         const {x: X, z: Z} = world.rally[team]
         const dx = side.x * (i - 1.5) * 1.7, dz = side.z * (i - 1.5) * 1.7
         const spot = game.nav.path(X, Z, X + dx, Z + dz).at(-1) || {x: X, z: Z}
-        actor.forward = vec(spot.x, 0, spot.z)
+        actor.forward = vec(spot.x, world.nav.ground(spot.x, spot.z), spot.z)
       }
       if (!team && role === key) game.player = actor
       game.units.push(actor)
@@ -62,12 +62,32 @@ export function createBattle(world, role, random = Math.random) {
   return game
 }
 
+// How much higher than the feet a box may end: in the air the legs are drawn up,
+// on top of one box the next may be a small step up.
+const airReach = 0.32, stepReach = 0.18
+// Who already stands on a box keeps his footing a little past its edge, so he does not slip on and off.
+const keepReach = 0.28
+
 function move(game, actor, direction, length, dt) {
   const p = actor.pos
-  const to = game.nav.slide(p.x, p.z, direction.x * length, direction.z * length)
+  // Only the player jumps. Bots keep to the walk graph, which goes around every box.
+  const jumper = actor === game.player
+  const lift = jumper ? p.y + (actor.airborne ? airReach : actor.raised ? stepReach : -1) : null
+  const to = game.nav.slide(p.x, p.z, direction.x * length, direction.z * length, lift)
   actor.speed = Math.hypot(p.x - to.x, p.z - to.z) / dt
   if (actor.speed > 0.01) actor.heading = bearing(p, to)
-  p.set(to.x, p.y, to.z)
+  const ground = game.nav.ground(to.x, to.z)
+  const floor = jumper ? game.nav.support(to.x, to.z, lift, (actor.airborne ? actor.held : actor.raised) ? keepReach : 0.15) : ground
+  // A jump from the very edge comes back to it, a step off the edge does not.
+  if (!actor.airborne) actor.held = actor.raised
+  if (actor.raised && !actor.airborne && floor < p.y - 0.3) {
+    startFall(actor)
+    actor.held = false
+  }
+  actor.floor = floor
+  actor.raised = floor > ground + 0.02
+  // Below the ground only for a moment, on a rising slope. A box top is reached by updateJump.
+  p.set(to.x, actor.airborne ? Math.max(p.y, ground) : floor, to.z)
 }
 
 function control(game, player, input, dt) {
@@ -130,8 +150,9 @@ export function advance(game, input, dt) {
   if (game.spectator) {
     const camera = game.spectator
     camera.pos.copy(fly(camera, input, dt, input.run ? 17 : 10, game.nav.limit))
-    if (camera.pos.y < 0.6) camera.velocity.y = 0
-    camera.pos.y = Math.max(0.6, camera.pos.y)
+    const lowest = game.nav.ground(camera.pos.x, camera.pos.z) + 0.6
+    if (camera.pos.y < lowest) camera.velocity.y = 0
+    camera.pos.y = Math.max(lowest, camera.pos.y)
   }
   for (const actor of game.units) {
     updateJump(actor, dt)

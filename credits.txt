@@ -42,3 +42,15 @@ Running: motion data from mocap.cs.cmu.edu, created with funding from NSF EIA-01
 Explosion, fire and smoke sheets: Unity Labs Paris, CC0 (https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks), repacked.
 
 Armed soldier motions (rifle, pistol, jumps, grenade, falls): Adobe Mixamo (https://www.mixamo.com/), retargeted and changed. Royalty-free as part of the game, the source clips are not redistributed.
+
+
+Остров, тестовая версия с моделями из проекта на Unreal (геометрия упрощена, текстуры перепакованы)
+"Wooden crate" by Krag Studio, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/), https://www.fab.com/listings/5e5b85e0-b14f-457f-a3d9-91775ca93870 (масштаб и расстановка изменены)
+Fab Standard License (https://www.fab.com): Sousinho Games - контейнеры; Quixel Megascans / Megaplants - деревья, Sandbag Canvas Worn, Concrete Barrier, Junkyard, Warehouse.
+Poly Haven, CC0: трава, валуны, камни, пень, сухие ветки. Декали и знаки сгенерированы ChatGPT.
+Музыка в меню: Тимур Муцураев - "Погасли свечи".
+
+Rifle shots: The Free Firearm Sound Library, CC0 (https://opengameart.org/content/the-free-firearm-sound-library), cut.
+Reload sounds: Gun reload sounds, CC0 (https://opengameart.org/content/gun-reload-sounds), cut.
+
+HUD icons: the Sosnovka UI kit of this project; pistol, first-aid kit, armour, net, mute, statistics and full screen were drawn by Codex to match.

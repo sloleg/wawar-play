@@ -128,7 +128,7 @@ export function heal(game, actor) {
 
 export function placeMine(game, actor) {
   if (!canAct(game, actor) || actor.role !== 'heavy' || !actor.mines || game.time < actor.useAt) return
-  const pos = actor.pos.clone().setY(0)
+  const pos = actor.pos.clone().setY(actor.raised ? actor.floor : game.nav.ground(actor.pos.x, actor.pos.z))
   if (game.mines.some(m => distance(m.pos, pos) < 1.8)) return
   actor.mines--
   actor.useAt = game.time + 0.75
@@ -144,7 +144,7 @@ export function throwGrenade(game, actor, point) {
   actor.look = bearing(actor.pos, point)
   actor.lookUntil = game.time + throwTime + 0.3
   const release = game.time + throwTime
-  const flight = arc(throwPoint(actor), point).time
+  const flight = arc(throwPoint(actor), point, game.nav).time
   game.grenades.push({actor, pos: throwPoint(actor), goal: point.clone(), velocity: null, release, fuse: release + flight + 0.5})
   game.events.push({type: 'throw', actor, seconds: throwTime})
 }
@@ -156,11 +156,12 @@ export function throwPoint(actor) {
 }
 
 // The arc that ends at the chosen spot, no further than 17 m.
-export function arc(from, goal) {
+export function arc(from, goal, nav) {
   const flat = vec(goal.x - from.x, 0, goal.z - from.z).clampLength(0, 17)
   const time = Math.max(0.55, Math.min(1.1, flat.length() / 15))
+  const level = nav.ground(from.x + flat.x, from.z + flat.z) + 0.12
   const velocity = flat.divideScalar(time)
-  velocity.y = (0.12 - from.y) / time + gravity * time / 2
+  velocity.y = (level - from.y) / time + gravity * time / 2
   return {velocity, time, gravity}
 }
 
@@ -176,20 +177,21 @@ export function updateExplosives(game, dt) {
       g.pos.copy(throwPoint(g.actor))
       if (game.time < g.release) return true
       // A thrower who falls drops the grenade at his feet.
-      g.velocity = g.actor.hp ? arc(g.pos, g.goal).velocity : vec()
+      g.velocity = g.actor.hp ? arc(g.pos, g.goal, game.nav).velocity : vec()
     }
     g.velocity.y -= gravity * dt
     const next = g.pos.clone().addScaledVector(g.velocity, dt)
-    if (game.nav.blocked(g.pos, next, 0.07)) {
+    if (game.nav.blocked(g.pos, next, 0.07, true)) {
       // off a wall, or down onto a roof
       const flat = next.clone().setY(g.pos.y)
-      if (game.nav.blocked(g.pos, flat, 0.07)) {
+      if (game.nav.blocked(g.pos, flat, 0.07, true)) {
         g.velocity.x *= -0.3
         g.velocity.z *= -0.3
       } else g.velocity.set(g.velocity.x * 0.12, Math.abs(g.velocity.y) * 0.35, g.velocity.z * 0.12)
     } else g.pos.copy(next)
-    if (g.pos.y < 0.12) {
-      g.pos.y = 0.12
+    const level = game.nav.ground(g.pos.x, g.pos.z) + 0.12
+    if (g.pos.y < level) {
+      g.pos.y = level
       g.velocity.set(g.velocity.x * 0.12, Math.abs(g.velocity.y) * 0.35, g.velocity.z * 0.12)
     }
     if (game.time < g.fuse) return true
