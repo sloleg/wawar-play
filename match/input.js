@@ -23,6 +23,23 @@ export function controls(screen, rig, ui) {
     if (on && !captured()) screen.requestPointerLock?.()?.catch?.(() => {})
     if (!on && captured()) document.exitPointerLock()
   }
+  // After Esc the browser refuses the mouse for about a second and wants a key or a click first.
+  // Without it the pointer stops at the edge of the screen and the camera with it,
+  // so every key and click of a fight asks again until the mouse is back.
+  let askedAt = -Infinity, looseAt = null, told = -Infinity
+  function regain() {
+    const t = performance.now()
+    if (!playing() || captured() || t - askedAt < 250) return
+    askedAt = t
+    capture(true)
+  }
+  function loose() {
+    const t = performance.now()
+    looseAt ??= t
+    if (t - looseAt < 1200 || t - told < 1500) return
+    told = t
+    game().notice = 'Щёлкните по экрану, чтобы вернуть мышь'
+  }
   function escape() {
     if (game().player.flight || game().player.launchAt || game().player.throwing) cancel = true
     else ui.modal('help')
@@ -76,14 +93,22 @@ export function controls(screen, rig, ui) {
     if (e.button === 0) held = false
   })
   window.addEventListener('mousemove', e => {
-    if (playing() && !e.sourceCapabilities?.firesTouchEvents) rig.look(game(), e.movementX, e.movementY, aim)
+    if (!playing() || e.sourceCapabilities?.firesTouchEvents) return
+    if (captured()) looseAt = null
+    else loose()
+    rig.look(game(), e.movementX, e.movementY, aim)
   })
   document.addEventListener('pointerlockchange', () => {
     // The browser keeps the Esc press that frees the mouse to itself.
+    looseAt = null
+    // A free pointer is shown, or nobody knows where it went.
+    screen.style.cursor = captured() ? '' : 'default'
     if (captured()) wasCaptured = true
     else if (wasCaptured) {
       wasCaptured = false
-      if (playing() && !document.hidden) escape()
+      // Another tab or window took the mouse: that is a pause, not the end of a flight.
+      if (playing() && (document.hidden || document.hasFocus?.() === false)) ui.modal('help')
+      else if (playing()) escape()
       else if (game()?.replay) cancel = true
     }
   })
@@ -95,6 +120,7 @@ export function controls(screen, rig, ui) {
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey) return
     const code = e.code
+    if (code !== 'Escape') regain()
     if (code === 'Space') e.preventDefault()
     if (!game()) {
       if (code === 'Enter' && !e.repeat && e.target === document.body) $('deploy').click()

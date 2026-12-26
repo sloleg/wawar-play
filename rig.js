@@ -15,12 +15,15 @@ export const SETS = {
     start: null, stop: ['stop_run_aim', 'stop_run_aim'], back: 'turn180_run', arms: 'run_f', spin: ['turn_l', 'turn_r'], spinLow: ['crturn_l', 'crturn_r']
   }
 }
-// The pistol was filmed walking and running ahead only. Its arms go over the legs of the rifleman,
-// who was filmed by the same rules in all eight directions.
+// The pistol. On aim both hands are on it, and he goes by its own recordings ahead, back and to the sides; only the slanting ways
+// have the legs of the rifleman. Running with nothing to shoot at he holds it in one hand and works with both arms (`lone`).
+const ring = (p, own) => EIGHT.map(d => own[d] ?? p + d)
 SETS.pistol = {
   ...SETS.rifle, arms: null, hands: [['p_idle', 0], ['p_walk', 2], ['p_run', 3.8]],
-  calm: {idle: 'p_idle', gaits: [['p_walk'], ['p_run'], ['sprint_f']]}
+  calm: {idle: 'p_idle', gaits: [['p_walk'], ['u_run3'], ['u_sprint']], band: [0.1, 0.25]},
+  fight: {idle: 'p_idle', gaits: [ring('walk_', {f: 'p_walk', l: 'p_strafe', b: 'p_walk_backward', r: 'p_strafe2'}), ring('run_', {f: 'p_run', b: 'p_run_backward'})]}
 }
+const LONE = {u_run3: 1, u_sprint: 1}
 const GAIT = {walk: 0, run: 1, sprint: 2}
 const HALF = 0.085, STIFF = 2 * Math.LN2 / HALF       // the difference between two recordings halves in this time
 const GRAVITY = 12.5, LEAP = 4.4
@@ -53,7 +56,7 @@ export function createRig({root, joints, by, gun, pistol, mags, muzzle, size = 1
     root, sk, foot: null, pos: V(), yaw: 0, vel: V(), vy: 0, ground: true, weapon: 'rifle', dead: null, aimed: 0, onAim: false, kick: 0, fall: null, snap, flinch, steps: [],
     mode: 'calm', once: null, phase: seed % 1, update, jump, pass, slide, shoot, equip, die, revive, muzzle: nozzle, reload, reloading: null, ready, released: false, palm: null, toss, throwing: null, swap: null, air: null, info: ''
   }
-  let went = false, next = null, thrownK = 0, calm = 0, changed = 0, wasLow = false, handOn = 1, clock = seed * 1.31, deadFor = 0, waited = 0, climb = 0, quick = false, push_ = {x: 0, v: 0}, brace = 0, aside = 0, trunk = 0, jolt = {x: 0, z: 0, vx: 0, vz: 0}, dtLast = 1 / 60, fresh = true, weights = {}, feel = 0, turnRate = 0, lean = {f: 0, s: 0}, aim = {at: 0, yaw: 0, pitch: 0}, upper = null, upperK = 0, rest_ = 0
+  let went = false, next = null, thrownK = 0, calm = 0, changed = 0, wasLow = false, handOn = 1, clock = seed * 1.31, deadFor = 0, waited = 0, climb = 0, quick = false, push_ = {x: 0, v: 0}, brace = 0, aside = 0, trunk = 0, lone = 0, jolt = {x: 0, z: 0, vx: 0, vz: 0}, dtLast = 1 / 60, fresh = true, weights = {}, feel = 0, turnRate = 0, lean = {f: 0, s: 0}, aim = {at: 0, yaw: 0, pitch: 0}, upper = null, upperK = 0, rest_ = 0
   const now = {f: new Float64Array(12), v: new Float64Array(12)}, was = new Float64Array(12)
   const foot = {Left: {held: null, off: V(), step: null}, Right: {held: null, off: V(), step: null}}
 
@@ -114,7 +117,7 @@ export function createRig({root, joints, by, gun, pistol, mags, muzzle, size = 1
     while (i < v.length && speed > v[i]) i++
     const lo = i ? v[i - 1] : 0, u_ = i === v.length ? 0 : clamp((speed - lo) / (v[i] - lo), 0, 1)
     // In a battle the speed of a role is set by the rules: near the filmed speed one recording goes alone, a little slower or faster.
-    const u = led && i ? clamp((u_ - 0.15) / 0.7, 0, 1) : u_
+    const u = led && i ? clamp((u_ - (s.band?.[0] ?? 0.15)) / (s.band?.[1] ?? 0.7), 0, 1) : u_
     if (!i) list.push([s.idle, 1 - u])
     else for (const [n, w] of g[i - 1]) list.push([n, w * (1 - u)])
     if (i < v.length && u > 0) for (const [n, w] of g[i]) list.push([n, w * u])
@@ -412,7 +415,7 @@ export function createRig({root, joints, by, gun, pistol, mags, muzzle, size = 1
   function bow() {
     const X = V(1, 0, 0)
     if (Math.abs(trunk) > 0.003) for (const n of ['Spine', 'Spine1', 'Spine2']) bend(by[n], X, -trunk / 3)
-    if (upperK < 0.01 || upper !== CHANGES[self.weapon].name) return
+    if (upperK < 0.01 || upper !== CHANGES[self.weapon].name) { if (Math.abs(trunk) > 0.003) { bend(by.Neck, X, trunk * 0.35); bend(by.Head, X, trunk * 0.5) } return }
     const f = V(0, 0, -1).applyQuaternion(turnOf(by.Head).multiply(rest.head.clone().invert())), pitch = Math.atan2(f.y, Math.hypot(f.x, f.z))
     const more = (clamp(pitch + Math.max(0, trunk) * 0.85, -0.3, -0.03) - pitch) * ease(upperK)
     bend(by.Neck, X, more * 0.4); bend(by.Head, X, more * 0.6)
@@ -421,7 +424,13 @@ export function createRig({root, joints, by, gun, pistol, mags, muzzle, size = 1
   function layer(dt) {
     trunk = 0
     if (hands_() || self.dead) { upperK = 0; return }      // a fall is played whole, whatever he holds
-    if (kit().hands) { sample(side, pistolArms()); over(1, self.once?.kind === 'back' ? 0 : 1) }
+    lone = self.once || !kit().hands ? 0 : ease(clamp((list.reduce((a, [n, w]) => a + (LONE[n] ? w : 0), 0) - 0.2) / 0.5, 0, 1))
+    if (kit().hands) {
+      // Crouching, or on the legs of the rifleman, the trunk bends with them half the way.
+      const from = lean_(target), native = self.once ? 1 : list.reduce((a, [n, w]) => a + (n[0] === 'p' ? w : 0), 0)
+      sample(side, pistolArms()); if (!self.once) trunk = (from - lean_(side)) * (1 - lone) * (1 - clamp(native, 0, 1)) * 0.5
+      over(1 - lone, self.once?.kind === 'back' ? 0 : 1)
+    }
     else if (self.once?.arms) { sample(side, [[self.once.arms, 1, self.phase * clips[self.once.arms].d]]); over(1, chestOf()) }
     const a = self.reloading ?? self.throwing
     if (a) {
@@ -437,7 +446,7 @@ export function createRig({root, joints, by, gun, pistol, mags, muzzle, size = 1
     // The reload is filmed standing. On the move he does it bent forward as he runs, not straightened up.
     const from = lean_(target)
     sample(side, [[upper, 1, rest_]])
-    if (upper === CHANGES[self.weapon].name) trunk = (from - lean_(side)) * ease(upperK) * ease((pace_() - 0.6) / 1.8)
+    if (upper === CHANGES[self.weapon].name) trunk += (from - lean_(side) - trunk) * ease(upperK) * ease((pace_() - 0.6) / 1.8)
     over(ease(upperK), 1)
   }
   // The upper body of `side` on the legs of `target`; the chest keeps the direction it was filmed with.
@@ -580,7 +589,7 @@ export function createRig({root, joints, by, gun, pistol, mags, muzzle, size = 1
     }
     else aim.dy = 0
     human(RAISE, dt)
-    calm = damp(calm, short && !fight && busy < 0.5 ? 1 : 0, 8, dt)
+    calm = damp(calm, short && !fight && busy < 0.5 ? 1 - lone : 0, 8, dt)
     if (calm > 0.01 && !self.dead) {
       const down = Q().setFromAxisAngle(V(1, 0, 0), -0.42 * calm)
       for (const n of ['RightArm', 'LeftArm']) setTurn(by[n], turnOf(by[n]).premultiply(down))
@@ -611,7 +620,8 @@ export function createRig({root, joints, by, gun, pistol, mags, muzzle, size = 1
     }
     const CHANGE = CHANGES[self.weapon], f = upper === CHANGE.name && self.reloading ? self.reloading.t : -1
     const at_ = (a, b) => ease((f - a) / (b - a)), away = f < 0 ? busy : at_(...CHANGE.off) * (1 - at_(...CHANGE.on))
-    handOn = damp(handOn, self.dead || hands_() ? 0 : 1, hands_() ? 16 : 9, dt)
+    const both = 1 - lone * (1 - busy) * (1 - ease(self.aimed))      // one hand is enough on the run
+    handOn = damp(handOn, self.dead || hands_() ? 0 : both, hands_() ? 16 : 9, dt)
     sk.reach('Left', place.clone().multiply(w.grip), handOn * (1 - ease(dip * 1.5 - 0.2)) * (1 - (thrown > 0 ? thrown : f < 0 ? 0 : away)))
     const mag = mags[self.weapon], seat = short ? well.pistol : well.rifle
     mag.matrix.identity(); mag.visible = true
@@ -622,7 +632,7 @@ export function createRig({root, joints, by, gun, pistol, mags, muzzle, size = 1
       if (f > CHANGE.out && f < CHANGE.in) { mag.matrix.copy(place).invert().multiply(placed(by.LeftHand)).multiply(seat.clone().invert()); mag.visible = f < CHANGE.gone || f > CHANGE.fresh
         if (CHANGE.falls && f < CHANGE.fresh) mag.matrix.makeTranslation(0, -5 * ((f - CHANGE.out) / FPS) ** 2 - 0.4 * (f - CHANGE.out) / FPS, 0) }
       grip('Left', away > 0.5 ? 'wrap' : short ? 'over' : 'guard')
-    } else grip('Left', short ? 'over' : 'guard')
+    } else grip('Left', short ? handOn < 0.5 ? 'wrap' : 'over' : 'guard')
     grip('Right', thrown > 0.5 ? self.throwing?.gone ? 'fist' : 'wrap' : a > 0.5 ? 'trigger' : 'handle')
     self.palm = thrown > 0.3 && !self.throwing?.gone ?  placed(R).multiply(M().makeTranslation(0, 0.085, 0.035)) : null
   }
