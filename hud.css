@@ -1,0 +1,498 @@
+@font-face{font-family:Inter;src:url(Inter_400Regular.woff)}@font-face{font-family:Inter;src:url(Inter_700Bold.woff);font-weight:700}@font-face{font-family:Os;src:url(Oswald_700Bold.woff);font-weight:700}
+:root{--ink:#131b20;--blue:#61e0f9;--gold:#ffbf55;--cream:#f6f7ee;--pad:clamp(14px,1.8vw,32px);--bottom:max(var(--pad),env(safe-area-inset-bottom));--left:max(var(--pad),env(safe-area-inset-left));--right:max(var(--pad),env(safe-area-inset-right));--top:max(var(--pad),env(safe-area-inset-top));color-scheme:dark;font:16px Inter,Arial,sans-serif;color:var(--cream)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+:root{--gold:#ffbf59;--blue:#8dddeb;--glass:linear-gradient(112deg,rgba(13,20,23,.94),rgba(17,24,27,.87));--line:1px solid #d5e0dc3b;--shadow:0 3px 14px #0003}
+html,body,#stage{position:fixed;inset:0;margin:0;background:#111719;overflow:hidden;touch-action:none;overscroll-behavior:none}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+[hidden]{display:none!important}
+button{color:inherit;font:inherit;cursor:pointer;background:var(--glass);box-shadow:var(--shadow);border:var(--line);border-radius:4px;padding:0;display:flex;align-items:center;justify-content:center;gap:8px;touch-action:none;transition:background .12s,border-color .12s}
+button.active{background:#1b3d45;border-color:var(--blue);color:var(--blue)}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+button:active{border-color:var(--gold)}
+@media(hover:hover){button:hover{background:#24373d;border-color:#95ddea9c}}
+kbd{font:700 12px Inter;min-width:21px;padding:2px 4px;color:#cbd1ce;border:1px solid #c1ccce6b;border-radius:3px;text-align:center}
+#view,#vignette,#fx,#loading{position:absolute;inset:0;width:100%;height:100%;display:block}
+#view{filter:contrast(1.06) saturate(.95);cursor:crosshair}
+#view.thermal{filter:grayscale(1) contrast(1.12)}
+#vignette{pointer-events:none;background:linear-gradient(180deg,#090f1655,transparent 17%,transparent 77%,#070b135c),radial-gradient(ellipse at 50% 49%,transparent 55%,#090f1788 125%)}
+#fx{pointer-events:none}
+#mission{position:absolute;left:var(--left);top:var(--top);width:clamp(270px,22vw,340px);box-shadow:var(--shadow);background:var(--glass);padding:12px 15px 15px;border:var(--line);border-left:3px solid var(--gold);border-radius:4px}
+#brief{width:100%;border:0;box-shadow:none;background:none;justify-content:start;gap:10px}
+#brief strong,h2{font:700 21px Os,sans-serif;line-height:1.2;text-transform:uppercase;letter-spacing:1.1px}
+#unit{background:var(--gold);color:#171d1f;font-weight:700;font-size:14px;padding:3px 6px;border-radius:2px}
+#count{color:#c3cecc;font:700 13px Inter;margin-left:auto}
+#objective{font-size:16px;font-weight:700;margin:11px 0 5px}
+#hint{font:14px/1.35 Inter;color:#c3cccb}
+#steps{display:flex;position:absolute;bottom:0;left:0;right:0;height:3px;gap:4px}
+#steps i{flex:1;background:#ffffff1a}#steps i.done{background:var(--gold)}
+#tools,#compass,#timer,#fpvbar,#belt,#airControls,#height{position:absolute;display:flex;align-items:center;gap:7px}
+#tools{right:var(--right);top:var(--top)}
+#tools button,#close,#height button,#fire{height:42px;width:42px}
+#compass{pointer-events:none;top:var(--top);left:50%;transform:translateX(-50%);white-space:nowrap;justify-content:center;font-size:13px;font-weight:700;text-shadow:0 1px 5px #000,0 1px 3px #000;gap:20px}
+#compass i{width:54px;height:8px;background:repeating-linear-gradient(90deg,#fffe 0px 1px,transparent 1px 9px);filter:drop-shadow(0 1px 2px #141414)}
+#compass b{font:700 20px Os}
+#timer,#fpvbar{right:var(--right);top:calc(var(--top) + 52px);background:var(--glass);font-size:14px;font-weight:700;padding:10px 12px;border:var(--line);border-radius:4px;box-shadow:var(--shadow)}
+#timer{color:var(--gold);font-variant-numeric:tabular-nums}
+#timer.bad{color:#ff8269}#fpvbar i{height:17px;border-left:var(--line)}
+#dest{position:absolute;display:flex;flex-direction:column;gap:5px;border:0;background:transparent;box-shadow:none;transform:translate(-50%,-100%);min-width:48px;min-height:44px;z-index:1}
+#dist{background:#0e151bd9;padding:5px 10px;color:var(--gold);border:1px solid transparent;font-weight:400;font-size:14px;border-radius:3px;white-space:nowrap;box-shadow:0 3px 10px #0004}
+#dest i{width:14px;height:14px;transform:rotate(45deg);border:1.5px solid var(--gold);box-shadow:0 0 0 1px #171209aa,0 1px 5px #171209;background:#402f1d66}
+#mapBox{position:absolute;left:var(--left);bottom:var(--bottom)}
+#mapOpen{display:block;width:clamp(145px,12vw,192px);padding:4px;border:1px solid #bacbcd8a}
+#small{display:block;width:100%;aspect-ratio:1}
+#mapOpen div{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:1px;padding:6px 6px 2px}#mapOpen kbd{margin-left:auto}
+#mapOpen svg{width:17px;height:17px;color:var(--blue)}
+#radioFeed{position:absolute;bottom:calc(var(--bottom) + clamp(189px,15vw,238px));left:var(--left);background:linear-gradient(90deg,#0b1318ec,#121c2199);border-left:2px solid var(--blue);padding:10px 14px;max-width:310px;line-height:1.45;text-shadow:0 1px 3px #000;font-size:14px}
+#radioFeed b{color:var(--blue);display:block;text-transform:uppercase;letter-spacing:1px;font-size:12px;margin-bottom:3px}
+#belt,#airControls,#airKeys,#action,#notice{left:50%;transform:translateX(-50%);position:absolute}
+#belt{bottom:var(--bottom);flex-direction:column;gap:10px}
+#gear{display:flex;gap:5px}
+#gear button{position:relative;width:clamp(58px,5.2vw,88px);height:clamp(53px,4.6vw,74px);padding:13px 6px 3px}
+#gear button:first-child{width:clamp(98px,8.5vw,142px)}
+#gear button.active{border-color:var(--blue);box-shadow:inset 0 -3px var(--blue);background:#193239ee}
+#gear button.ready{border-color:var(--gold);box-shadow:inset 0 -3px var(--gold)}
+#gear button b,#gear button small{position:absolute;left:7px;top:4px;color:var(--cream);font-weight:700;font-size:12px}
+#gear button small{left:auto;right:6px}
+#gear svg{width:100%;height:100%;stroke:none;filter:drop-shadow(0 2px 2px #0007) saturate(.65)}
+#keys,#airKeys{font-size:13px;font-weight:700;white-space:nowrap;text-shadow:0 1px 3px #000,0 1px 6px #000}
+#info{position:absolute;right:var(--right);bottom:var(--bottom);display:grid;min-width:192px;gap:7px;padding:6px 13px 12px}
+.topline,.health{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700}
+#ammo{font:700 34px Os}#stock{color:#b4c3c4;font-size:18px}#gun{margin-left:auto}
+.health{color:#afe8be}.health i{height:6px;background:#cbe1de35;flex:1;mask:repeating-linear-gradient(90deg,#000 0% calc(10% - 2px),transparent calc(10% - 2px) 10%)}
+#hpbar{display:block;height:100%;background:currentColor}
+.health svg{width:16px;height:16px}
+#airControls{bottom:calc(var(--bottom) + 30px)}
+#airControls button{height:44px;padding:0 14px;font-size:14px;font-weight:700;white-space:nowrap}
+#airKeys{bottom:var(--bottom)}
+#height{flex-direction:column;right:var(--right);bottom:var(--bottom);font-size:24px}
+#action,.primary{background:#fabe5b;color:#161c20;font-size:15px;font-weight:700;min-height:45px;padding:10px 17px;border:1px solid #ffdc8d}
+#action{bottom:calc(var(--bottom) + 107px);white-space:nowrap;z-index:2;box-shadow:0 3px 15px #10171b77}
+#action kbd{color:#161e22;border-color:#2b292a77}
+#action:hover,.primary:hover{background:#ffd287}
+#notice{background:#0d1419ed;border-left:2px solid var(--gold);padding:8px 14px;box-shadow:0 2px 8px #0003;bottom:calc(var(--bottom) + 172px);font-size:14px;max-width:80%;width:max-content;text-align:center;pointer-events:none}
+#fire,#stick{display:none;position:absolute}
+#overlay,#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#080e147a;backdrop-filter:blur(4px);padding:12px;z-index:5}
+.dialog{width:min(460px,100%);max-height:calc(100dvh - 26px);padding:19px;border:var(--line);background:#101a1ff7;overflow:auto;touch-action:pan-y;border-radius:5px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:13px}
+h2{font-size:25px;margin:0}
+#panel p{font-size:15px;line-height:1.5;color:#c9d4d4;margin:13px 0}
+#panel .row{font-size:14px;padding:11px 0;border-bottom:1px solid #ffffff25;text-align:left;width:100%}
+.row b{color:var(--blue);text-align:right}
+#panel button{width:100%;min-height:44px;padding:9px 13px;margin-top:8px;font-size:15px;font-weight:700}
+#panel button:disabled{opacity:.5}
+#overlay.map .dialog{width:min(100%,max(350px,calc(100dvh - 185px)),720px)}
+#big{display:block;width:100%;height:auto;cursor:crosshair}
+#panel .actions{display:flex;gap:6px}
+#loading{z-index:7;background:radial-gradient(ellipse at 50% 46%,#283438,#0b1115 75%)}
+#loading div{width:min(370px,85vw)}
+#loading small{color:var(--gold);letter-spacing:2px;font-weight:700}
+#loading h1{font:700 clamp(38px,6vw,57px) Os;letter-spacing:2px;margin:8px 0}
+#loading p{font-size:15px;color:#c6d1d1}
+#loading #loadLine{height:3px;background:linear-gradient(90deg,#e7b565 50%,#dae5e628 50%);background-size:210% 3px;animation:load 1s linear infinite alternate}
+@keyframes load{from{background-position:100%}to{background-position:0}}
+@media(max-width:980px),(max-height:610px){
+:root{--pad:12px}
+#compass{gap:9px}
+#compass i{width:26px}
+#mission{width:248px;padding:10px 12px 12px}
+#brief strong{font-size:18px}
+#objective{font-size:14px;margin:6px 0 3px}
+#hint{font-size:13px}
+#gear button{width:55px;height:53px}
+#gear button:first-child{width:82px}
+#info{min-width:145px;padding:3px 8px 8px}#info kbd{display:none}
+#ammo{font-size:29px}#stock{font-size:15px}
+#mapOpen{width:124px}
+#radioFeed{bottom:calc(var(--bottom) + 171px);width:216px}
+#action{bottom:calc(var(--bottom) + 86px)}
+#notice{bottom:calc(var(--bottom) + 140px)}
+#keys,#airKeys{font-size:12px}
+}
+@media(max-width:805px),(max-height:520px){
+#compass,#hint,#keys,#airKeys,#mapOpen div,kbd,#radioFeed{display:none}
+#airControls{bottom:var(--bottom)}
+#tools{gap:5px}
+#tools button,#height button{width:38px;height:38px}
+#mission{width:219px;padding:8px 10px 9px}
+#objective{font-size:13px;margin:6px 0 1px}
+#count{font-size:12px}
+#brief strong{font-size:16px}
+#unit{font-size:12px}
+#timer,#fpvbar{top:calc(var(--top) + 46px);font-size:12px;padding:6px 9px}
+#gear button,#gear button:first-child{width:51px;height:45px;padding:10px 4px 1px}
+#info{min-width:113px;gap:0}#ammo{font-size:25px}#stock,#gun{font-size:12px}
+#mapOpen{width:91px}
+#action{bottom:calc(var(--bottom) + 60px);padding:7px 12px;min-height:40px;font-size:14px}
+#airControls button{padding:0 10px;font-size:13px}
+#notice{bottom:calc(var(--bottom) + 109px);font-size:13px}
+}
+@media(pointer:coarse){
+#stick{width:94px;height:94px;border:1px solid #ffffff61;border-radius:50%;background:#10182050;display:grid;place-items:center;bottom:calc(var(--bottom) + 38px);left:calc(var(--left) + 21px);touch-action:none}
+#knob{background:#d6e5e6aa;border:2px solid #fafafae6;height:40px;width:40px;border-radius:50%;box-shadow:0 2px 6px #0005}
+#mapBox{bottom:calc(var(--bottom) + 151px)}
+#mapOpen{width:96px}#mapOpen div,#keys,#airKeys,#radioFeed,kbd{display:none}
+#fire{display:flex;bottom:calc(var(--bottom) + 102px);right:calc(var(--right) + 25px);border-radius:50%;width:61px;height:61px;background:#1a222799;border-color:#fff8}
+#fire svg{width:32px;height:32px}
+#airControls{bottom:var(--bottom)}
+#height{bottom:calc(var(--bottom) + 60px)}
+#action{bottom:calc(var(--bottom) + 88px)}
+#notice{bottom:calc(var(--bottom) + 150px);max-width:49vw}
+}
+@media(max-width:600px){
+#tools{gap:4px}#tools button{width:34px;height:36px}
+#mission{width:calc(100vw - 174px);min-width:170px;max-width:231px}
+#brief{gap:6px}#count{letter-spacing:-.4px}
+#info{bottom:calc(var(--bottom) + 64px)}
+#mapBox{bottom:calc(var(--bottom) + 66px)}
+#gear button,#gear button:first-child{width:clamp(50px,16vw,75px);height:52px}
+#airControls button span{display:inline}
+#airControls button{padding:0 9px;font-size:12px;gap:3px}
+#fpvbar,#timer{top:calc(var(--top) + 86px)}
+#stick{bottom:calc(var(--bottom) + 204px);left:var(--left)}
+#fire{bottom:calc(var(--bottom) + 197px);right:calc(var(--right) + 3px)}
+#action{bottom:calc(var(--bottom) + 154px);padding:7px 9px}
+#notice{max-width:92vw;bottom:calc(var(--bottom) + 320px)}
+#height{bottom:calc(var(--bottom) + 187px)}
+#mapOpen{width:82px}
+#stage.flying #action{bottom:calc(var(--bottom) + 101px)}
+#stage.flying #mapBox{bottom:calc(var(--bottom) + 109px)}
+#stage.flying #stick{bottom:calc(var(--bottom) + 221px)}
+#stage.flying #airControls{width:95vw}
+#stage.flying #airControls button{flex:1}
+}
+@media(max-height:500px){
+:root{--pad:7px}
+#stick{width:80px;height:80px;bottom:calc(var(--bottom) + 9px);left:calc(var(--left) + 9px)}
+#mapBox{bottom:calc(var(--bottom) + 103px)}
+#mapOpen{width:68px}
+#fire{width:49px;height:49px;bottom:calc(var(--bottom) + 70px)}
+#action{bottom:calc(var(--bottom) + 54px)}
+#notice{bottom:calc(var(--bottom) + 108px)}
+#height{bottom:calc(var(--bottom) + 15px)}
+#airControls button{height:40px}
+.dialog{padding:12px}#overlay.map .dialog{min-width:0;width:min(90vw,calc(100dvh - 122px))}#overlay.map p{display:none}header{margin-bottom:6px}
+#panel .actions button{font-size:13px;padding:4px;min-height:36px}
+}
+@media(max-width:368px){#full{display:none}#mission{width:190px}#airControls svg{display:none}}
+
+/* In-world conversation */
+#intro{position:absolute;inset:0;z-index:6;isolation:isolate;background:linear-gradient(90deg,#0b141a40 0%,#09121a08 24%,#0b1118a8 50%,#060b11f5 100%),linear-gradient(0deg,#080e14a6,transparent 58%,#070b113d)}
+#stage.talking>:not(#intro,#view,#vignette,#fx,#loading){visibility:hidden}
+.callsheet{position:absolute;inset:0;margin:auto;max-width:1750px}
+.speaker{position:absolute;bottom:0;left:1.6%;height:97%;width:48%;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;filter:drop-shadow(12px 0 23px #060e1680)}
+.speaker img{height:auto;max-height:100%;width:100%;object-fit:contain;object-position:right bottom;-webkit-mask:linear-gradient(#000 90%,transparent);mask:linear-gradient(#000 90%,transparent)}
+.campaign{position:absolute;display:flex;align-items:center;gap:14px;left:calc(var(--left) + 1vw);top:calc(var(--top) + .5vw);font:700 23px Os;letter-spacing:3.5px;text-shadow:0 1px 5px #000b;z-index:1}
+.campaign svg{color:#ffb750;stroke-width:2.1;width:35px;height:35px}
+.campaign em{height:20px;border-left:1px solid #fff9}
+.campaign span{font:700 13px Inter;letter-spacing:2px}
+.briefText{position:absolute;padding:clamp(24px,2.4vw,40px);max-height:94dvh;overflow:auto;touch-action:pan-y;overflow-wrap:anywhere;left:52%;right:5.5%;max-width:620px;top:51%;transform:translateY(-50%);text-shadow:0 2px 6px #0008}
+.callInfo{display:flex;align-items:center;gap:11px;color:#8df0e8;font-size:clamp(14px,1.12vw,18px);font-weight:700;letter-spacing:2px}
+.callInfo i{background:repeating-linear-gradient(90deg,currentColor 0 3px,transparent 3px 6px);width:34px;height:20px;clip-path:polygon(0 40%,8% 40%,8% 24%,25% 24%,25% 0,49% 0,49% 33%,62% 33%,62% 12%,83% 12%,83% 40%,100% 40%,100% 60%,83% 60%,83% 88%,62% 88%,62% 67%,49% 67%,49% 100%,25% 100%,25% 76%,8% 76%,8% 60%,0 60%)}
+.callInfo span{font:400 13px Inter;color:#d4dfdd;letter-spacing:1.9px;padding-left:13px;border-left:1px solid #bed5dc70}
+.briefText h1{font:700 clamp(46px,min(6vw,10vh),102px)/1.14 Os,sans-serif;text-transform:uppercase;letter-spacing:.015em;margin:2.5vh 0 3.2vh}
+.briefText p{font-size:clamp(17px,1.38vw,23px);line-height:1.55;max-width:29em;color:#e5e9e9;margin:0 0 1em;text-wrap:pretty}
+.callActions{display:flex;flex-wrap:wrap;gap:13px;margin-top:4.6vh}
+.callActions button{font-weight:700;font-size:clamp(16px,1.22vw,20px);padding:0 1.65em;min-height:clamp(50px,6.35vh,66px);border-radius:4px;text-shadow:none}
+.callActions #accept{gap:1.1em;background:linear-gradient(108deg,#ffcb79,#f7ad43);box-shadow:0 4px 18px #ee9e2724}
+#accept:hover{filter:brightness(1.13)}
+#accept kbd{color:#272724;border-color:#31271f8a}
+#later{background:#121c2399;border-color:#d6e7ea69}
+#later:hover{background:#26333b}
+#airControls #strike{border-color:#ff8665b3;color:#ffae93;background:#321b18ef}
+#airControls #strike.ready{background:#cc4220;color:white;border-color:#ff9665;box-shadow:0 0 18px #ff551d54}
+#strike.ready kbd{color:white;border-color:#ffe6dd91}
+#stage.diving :is(#action,#airControls,#airKeys,#height,#stick,#tools,#dest,#radioFeed,#notice,#mapBox,#compass,#timer){visibility:hidden}
+#attackLabel{position:absolute;bottom:11%;left:50%;transform:translateX(-50%);font:700 18px Os;letter-spacing:2px;color:#fff4db;white-space:nowrap;line-height:1.25;padding:8px 18px;border-block:1px solid #ffbc6780;text-align:center;background:linear-gradient(90deg,transparent,#130f0be6 21% 79%,transparent);pointer-events:none;text-shadow:0 1px 4px #000}
+#radioFeed.fox{padding:12px 14px 12px 83px;min-height:82px;max-width:338px;background:linear-gradient(100deg,#0c2123ef,#0c141bf5);border-left-color:#84e2cf;border-radius:3px}
+#radioFeed.fox::before,.face{content:"";position:absolute;left:0;top:0;width:74px;height:100%;background:#213b40 url(agent-face.webp) 50% 20%/cover no-repeat;clip-path:polygon(0 0,100% 0,92% 100%,0 100%)}
+#radioFeed.fox b{color:#8fe8d8}
+.partner{min-height:75px;position:relative;padding-left:89px;display:flex;flex-direction:column;justify-content:center;color:#abddd9;gap:4px;font-size:14px}
+.partner strong{color:#ffffff;font:700 22px Os;text-transform:uppercase}
+#panel .callout{line-height:1.4;padding-bottom:5px;color:#dcf6ef}
+#radioFeed,#attackLabel{pointer-events:none}
+#stage.diving #mission,#stage.diving #fpvbar{visibility:hidden}
+#radioFeed.fox{overflow:hidden}
+@media(pointer:coarse) and (min-height:560px){
+ #radioFeed.fox:not([hidden]){display:block;position:absolute;top:calc(var(--top) + 99px);bottom:auto;left:var(--left);padding:8px 10px 8px 62px;width:min(275px,41vw);min-height:68px;font-size:13px;line-height:1.28}
+ #radioFeed.fox:before{width:56px}
+}
+@media(max-width:600px) and (min-height:560px){
+ #radioFeed.fox:not([hidden]){display:block;top:calc(var(--top) + 128px);bottom:auto;left:var(--left);width:calc(100vw - var(--left) - var(--right));min-height:58px;font-size:13px;padding:8px 12px 8px 62px;line-height:1.35}
+ #radioFeed.fox:before{width:54px}
+ #radioFeed.fox b{display:inline;margin-right:6px}
+}
+@media(max-height:500px) and (min-width:675px){
+ #radioFeed.fox:not([hidden]){display:block;left:var(--left);bottom:auto;top:calc(var(--top) + 68px);width:min(235px,30vw);font-size:12px;line-height:1.28;padding:8px 9px 8px 58px;min-height:58px}
+ #radioFeed.fox:before{width:52px}
+ #radioFeed.fox b{display:none}
+}
+@media(min-width:1000px){#airControls{gap:6px}#airControls button{padding-inline:13px}}
+@media(max-width:999px){#airControls button{gap:6px;padding-inline:8px}#airControls kbd{display:none}}
+@media(max-width:900px),(max-height:570px){
+ .callInfo{font-size:13px;letter-spacing:1px}.callInfo span{font-size:12px;letter-spacing:1px}
+ .campaign{font-size:17px;gap:8px}.campaign span{font-size:12px}.campaign svg{width:26px;height:26px}
+ .briefText{padding:16px;left:49%;right:max(4%,var(--right))}
+ .briefText h1{font-size:clamp(32px,9vh,54px);margin:2.5vh 0 3vh}.briefText p{font-size:clamp(14px,3.8vh,17px);margin-bottom:2vh;line-height:1.38}
+ .callActions{margin-top:3.5vh;gap:9px}.callActions button{font-size:15px;min-height:42px;padding-inline:1.15em}
+ .speaker{left:1%;width:47%;height:97%}
+ #attackLabel{font-size:15px}
+}
+@media(max-aspect-ratio:4/5),(max-width:620px) and (orientation:portrait){
+ #intro{background:linear-gradient(0deg,#090f13 0%,#0d131ae8 35%,#1018200a 75%)}
+ .speaker{height:68%;width:100%;left:0;top:5.7%;bottom:auto;align-items:flex-start;filter:drop-shadow(6px 6px 18px #0f172399)}
+ .speaker img{object-position:center top;height:auto;width:100%}
+ .briefText{inset:auto 0 0;max-width:100%;transform:none;padding:8vh 6.2vw max(4.5vh,var(--bottom));background:linear-gradient(0deg,#0a1218 3%,#0a1218f7 62%,#09131aa8 82%,transparent)}
+ .briefText h1{margin:1vh 0 1.4vh;font-size:clamp(32px,5vh,56px)}
+ .briefText p{font-size:clamp(15px,1.95vh,20px);margin-bottom:1vh;line-height:1.43}
+ .campaign{top:var(--top)}
+ .callActions{margin-top:2vh}.callActions button{min-height:47px;font-size:16px}
+ .callActions button:first-child{flex:1}
+}
+@media(max-width:600px){
+ #stage.flying #airControls{gap:5px;width:calc(100% - var(--left) - var(--right))}
+ #stage.flying #airControls button{font-size:12px;white-space:normal;line-height:1.15;display:flex;flex-direction:column;padding:4px 2px;min-height:58px;gap:2px}
+ #stage.flying #airControls button svg{height:17px;width:17px}
+ #stage.flying #action{bottom:calc(var(--bottom) + 80px)}
+ #stage.flying #mapBox{bottom:calc(var(--bottom) + 128px)}
+ #stage.flying #stick{bottom:calc(var(--bottom) + 226px)}
+}
+@media(max-height:500px){
+ #airControls button{font-size:13px;padding:0 8px;gap:4px}
+ #stage.flying #airControls{max-width:calc(100% - var(--left) - var(--right) - 194px)}
+ #stage.flying #airControls button{flex:1;padding-inline:7px;min-height:40px}
+ #stage.flying #action{bottom:calc(var(--bottom) + 52px)}
+ #stage.flying #mapBox{bottom:calc(var(--bottom) + 103px)}
+ #stage.flying #stick{bottom:calc(var(--bottom) + 9px)}
+}
+@media(max-height:500px) and (max-width:690px){#airControls button svg{display:none}.briefText p{font-size:14px}.callInfo span{display:none}.campaign span,.campaign em{display:none}.briefText{left:43%}.speaker{width:40%}}
+@media (max-height:500px) and (orientation:landscape){
+ .dialog:has(#close[hidden]) #panel .row{padding-block:3px}
+ .dialog:has(#close[hidden]) #panel p{margin-block:5px}
+ .dialog:has(#close[hidden]) #panel #retry{min-height:38px;margin-top:6px}
+}
+
+/* Only help places the resume button directly inside the panel. */
+.credits{display:none;margin-top:16px;color:#bdcccf;font:13px/1.55 Inter,sans-serif}
+#panel:has(> #resume) + .credits{display:block}
+.credits a{display:inline-block;padding:10px 0;color:var(--blue);text-underline-offset:3px}
+#mission,#timer,#fpvbar,#info,#tools,#gear,#airControls,#mapOpen{
+ --glass:linear-gradient(110deg,#08131bec,#0c1a22a8);
+ --line:1px solid transparent;
+ --shadow:0 2px 8px #03091036;
+ text-shadow:0 1px 3px #02070c
+}
+#mission{background:linear-gradient(95deg,#07141dec 20%,#091722ad);border-left-color:var(--gold)}
+#tools button,#airControls button,#gear button,#mapOpen{text-shadow:inherit}
+#tools svg,#airControls svg,#fire svg,#height svg{stroke-width:1.4;filter:drop-shadow(0 1px 2px #02070c)}
+#count,#objective,#mapOpen div,#keys,#airKeys,#fpvbar,#stock,#gun{font-weight:400}
+#hint,#count,#stock{color:#dce7ea}
+#timer,#fpvbar,#ammo,#dist{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:no-preference){
+ #mission,#radioFeed,#notice,#action,#air,#overlay .dialog,#attackLabel{animation:hudFade .18s ease-out}
+ @keyframes hudFade{from{opacity:0}to{opacity:1}}
+}
+
+/* Сектор D4 */
+:root{--gold:#ffcf39;--blue:#6ae6d5;--radar:clamp(94px,11vw,168px);--cut:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
+#mapBox,#stage.flying #mapBox{inset:var(--top) var(--right) auto auto}
+#mapOpen{width:var(--radar);clip-path:var(--cut);padding:2px;background:#10171ecc}
+#mapOpen div{display:flex;justify-content:center;padding:3px;font:700 11px Os;letter-spacing:2px}
+#mapOpen svg,#mapOpen kbd{display:none}
+#tools,#timer,#fpvbar{right:calc(var(--right) + var(--radar) + 6px)}
+#tools{gap:2px}
+#tools button,#reload,#height button,#close{width:44px;height:44px;border-radius:50%;background:#10182085;border:1px solid #fff6}
+#tools button.active,#thermal.active{color:var(--gold);border-color:currentColor}
+#mission{clip-path:var(--cut);padding-block:3px 8px}
+#brief{min-height:44px;white-space:nowrap;gap:6px;padding-inline:0}
+@media(max-width:980px){
+ #brief strong{font-size:15px;letter-spacing:.5px}
+ #unit{padding-inline:4px}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #mission{top:calc(var(--top) + 8px)}
+}
+#unit svg{width:15px;height:15px;vertical-align:middle}
+#objective{margin-top:0}
+#compass{display:flex;background:linear-gradient(90deg,transparent,#0b131aad,transparent);padding:2px 9px}
+#compass b{color:var(--gold)}
+#stick{box-shadow:0 0 0 6px #10172047,0 0 0 7px #fff6,inset 0 0 20px #0005}
+#belt{gap:3px}
+#gear{width:100%;gap:3px}
+#gear button{clip-path:var(--cut);background:#101921bc;flex:1}
+#gear button:first-child{flex:1.55}
+#gear button.active{background:linear-gradient(#1a202adc,#59451cde);border-color:var(--gold);box-shadow:inset 0 -3px var(--gold)}
+#gear button.ready:not(.active){border-color:var(--blue);box-shadow:inset 0 -2px var(--blue)}
+#gear button:first-child svg{filter:brightness(0) invert(1) drop-shadow(0 1px 2px #000)}
+#info{position:static;width:100%;padding:0 9px;min-height:44px;gap:0;background:#0b141bd9;clip-path:var(--cut)}
+#ammo{font-size:21px;line-height:1}
+.health{font-size:12px;color:var(--blue)}
+.health i{height:4px}
+#reload{display:none}
+#action,#stage.flying #action{min-height:44px}
+#stage:not(.flying) #action{bottom:calc(var(--bottom) + 150px)}
+#stage:not(.flying) #notice{bottom:calc(var(--bottom) + 198px)}
+@media(pointer:coarse){
+ #tools #camera,#reload,#fire{position:fixed;right:var(--right);bottom:calc(var(--bottom) + 8px);display:flex;background:#11192380;border:1px solid #fff9;box-shadow:inset 0 0 0 4px #11192366}
+ #tools #camera{right:calc(var(--right) + 54px)}
+ #fire{width:88px;height:88px;border:2px solid var(--gold);color:var(--gold);right:calc(var(--right) + 14px);bottom:calc(var(--bottom) + 62px)}
+ #fire svg{width:42px;height:42px}
+ #fire:active,#reload:active{background:#ffbf3588}
+ #stage:not(.flying) #action{bottom:calc(var(--bottom) + 110px)}
+ #stage:not(.flying) #notice{bottom:calc(var(--bottom) + 158px)}
+}
+@media(pointer:coarse) and (orientation:portrait){#fire{width:80px;height:80px}}
+@media(max-height:520px),(max-width:980px){
+ :root{--radar:88px}
+ #compass{gap:5px;font-size:11px}
+ #compass b{font-size:16px}
+ #radioFeed.fox:not([hidden]){top:calc(var(--top) + 92px);bottom:auto}
+ #keys{display:none}
+}
+@media(max-width:740px){
+ #tools{top:calc(var(--top) + 112px);right:var(--right)}
+ #timer,#fpvbar{top:calc(var(--top) + 160px);right:var(--right)}
+ #compass{top:calc(var(--top) + 88px);left:var(--left);transform:none}
+ #mission{width:min(224px,100vw - var(--left) - var(--right) - 96px)}
+ #radioFeed.fox:not([hidden]){top:calc(var(--top) + 197px)}
+}
+@media(max-width:600px){
+ #belt{width:calc(100% - var(--left) - var(--right))}
+ #tools #camera,#reload{bottom:calc(var(--bottom) + 112px)}
+ #fire{bottom:calc(var(--bottom) + 165px)}
+ #stick{bottom:calc(var(--bottom) + 128px);left:calc(var(--left) + 8px)}
+ #stage:not(.flying) #action{bottom:calc(var(--bottom) + 275px)}
+ #stage:not(.flying) #notice{bottom:calc(var(--bottom) + 288px)}
+}
+
+#loading{--poster:url(splash.webp);background:linear-gradient(0deg,#070c11 0%,transparent 42%),var(--poster) center top/cover #090e12;text-shadow:0 2px 6px #000}
+.brand{position:absolute;left:max(5vw,var(--left));top:31%;text-align:center}
+.crest,.dialog:has(#close[hidden]) h2:before{content:"";display:inline-block;width:42px;aspect-ratio:1;background:var(--gold);mask:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M15 0V17L12 14V5L5 8V16L16 26L27 16V8L20 5V14L17 17V0L32 7V19L16 32L0 19V7Z'/></svg>") center/contain no-repeat}
+#loading h1{font-size:clamp(44px,8vw,130px);line-height:1;margin:4px 0 max(14px,.25em)}
+#loading small{letter-spacing:.32em;font-size:clamp(12px,1.5vw,24px)}
+#loading footer{position:absolute;inset:auto max(5vw,var(--right)) max(5vh,var(--bottom)) max(5vw,var(--left));font-size:13px}
+#loadPct{float:right;color:var(--gold)}
+#loading p{margin:0 48px 0 0;font-size:14px}
+#loading #loadLine{animation:none;width:100%;margin:9px 0;background:linear-gradient(to right,var(--gold) calc(var(--p,0)*100%),#ffffff40 0)}
+@media(orientation:portrait){
+ #loading{--poster:url(splash-tall.webp)}
+ .brand{top:60%;left:0;width:100%}
+ #loading h1{font-size:15vw}
+}
+
+/* Камера дрона и окна миссии */
+#air:before{content:"";position:absolute;inset:calc(var(--top) + 10%) calc(var(--right) + 8%) calc(var(--bottom) + 14%) calc(var(--left) + 8%);pointer-events:none;--edge:linear-gradient(#fffe,#fffe);background:var(--edge) top left,var(--edge) top right,var(--edge) bottom left,var(--edge) bottom right,var(--edge) top left,var(--edge) top right,var(--edge) bottom left,var(--edge) bottom right;background-size:26px 2px,26px 2px,26px 2px,26px 2px,2px 26px,2px 26px,2px 26px,2px 26px;background-repeat:no-repeat;filter:drop-shadow(0 1px 2px #000)}
+#stage.diving #air:before{display:none}
+#fpvbar{clip-path:var(--cut);border-bottom:2px solid var(--blue)}
+#power,#alt{color:var(--blue)}
+#stage.flying #airControls button{min-height:44px;clip-path:var(--cut)}
+#stage.flying #airControls #strike{font:700 clamp(16px,2vw,24px) Os;text-transform:uppercase;letter-spacing:1px;flex-grow:1.3}
+#airControls #strike.ready{background:#ff623d;color:#151619}
+.dialog,.briefText{clip-path:var(--cut)}
+.dialog{background:linear-gradient(115deg,#202a30fa,#0a1016fa);border-top:3px solid var(--gold)}
+.dialog h2,.briefText h1{font-family:Os,sans-serif;text-transform:uppercase;letter-spacing:.045em}
+.dialog h2{font-size:clamp(23px,4vh,36px)}
+.dialog:has(#close[hidden]) h2{color:#ff8269}
+.dialog:has(#close[hidden]):has(.partner) h2{color:var(--gold);text-shadow:0 0 20px #ffb40866}
+.dialog:has(#close[hidden]) h2:before{width:1em;margin-right:.45em;vertical-align:middle;background:currentColor}
+.dialog:has(#close[hidden]) header{background:linear-gradient(100deg,#ffffff12,transparent)}
+#panel button,.callActions button,#action{clip-path:var(--cut);min-height:44px}
+.dialog:has(#close[hidden]) #panel #retry{min-height:44px}
+#action,.callActions #accept,#panel .primary,.dialog:has(#close[hidden]) #retry{background:linear-gradient(110deg,#ffe27c,var(--gold) 60%,#ffb826);color:#14181b;border:0;text-shadow:none}
+@media(max-height:520px) and (min-width:741px){
+ #stage.flying #airControls{max-width:calc(100% - var(--left) - var(--right) - 232px)}
+}
+@media(max-width:600px){
+ #stage.flying #airControls button{min-height:58px}
+ #stage.flying #height{bottom:calc(var(--bottom) + 132px)}
+ #stage.flying #stick{bottom:calc(var(--bottom) + 136px)}
+}
+
+/* Raster controls. Keep the centre stretchable for translated labels. */
+body :is(#panel,.callActions,#airControls) button,body #action,body .dialog #panel #retry{
+ background:none!important;border:0;clip-path:none!important;
+ border-image:url(ui-steel.webp) 64 fill / 11px!important;color:white}
+body #stage :is(#action,#accept,#panel .primary,#panel #retry.primary,#strike.ready),body #overlay #panel :is(.primary,#retry.primary),body .callActions #accept{
+ border-image-source:url(ui-gold.webp)!important;color:#161a1c}
+body button:active{filter:brightness(.76)}
+body button:disabled,body #fire.off{filter:grayscale(1) brightness(.6);opacity:.65}
+#crouch,#sprint{display:none;position:fixed;width:46px;height:46px;right:calc(var(--right) + 108px);bottom:calc(var(--bottom) + 61px)}
+#sprint{bottom:calc(var(--bottom) + 115px)}
+#crouch svg,#sprint svg{width:26px;height:26px;stroke-width:2}
+@media(pointer:coarse){
+ #stage:not(.flying) :is(#crouch,#sprint){display:flex}
+}
+@media(max-width:600px){
+ #crouch{bottom:calc(var(--bottom) + 165px)}
+ #sprint{bottom:calc(var(--bottom) + 219px)}
+}
+body #stage :is(#tools button,#stick,#knob,#reload,#height button,#crouch,#sprint,#fire),body #close{
+ background:transparent url(ui-glass.webp) center/100% 100% no-repeat;border:0;box-shadow:none;border-radius:50%}
+body #stage #fire{background-image:url(ui-trigger.webp)}
+#stage :is(#tools button,#reload,#height button,#crouch,#sprint,#fire):is(.on,:active),#stick:active #knob{
+ filter:brightness(1.45) drop-shadow(0 0 5px #ffbd38);color:var(--gold)}
+body #gear button{background:transparent url(ui-steel.webp) center/100% 100%;box-shadow:none;clip-path:none;border:0}
+body #gear button.active{background:transparent url(ui-selected.webp) center/100% 100% no-repeat;box-shadow:none}
+body #gear button.ready:not(.active){box-shadow:inset 0 -2px var(--blue)}
+body #gear button:empty{background-image:url(ui-panel.webp)}
+#gear button svg{display:none}
+#gear button:not(:empty):before{
+ content:"";position:absolute;z-index:1;width:calc(100% - 12px);aspect-ratio:512/296;
+ left:6px;top:56%;transform:translateY(-50%);
+ background:url(ui-items.webp) var(--item,0%) center/500% 100% no-repeat;
+ filter:brightness(1.48) drop-shadow(-.5px -1px 1px #e2f5ffad) drop-shadow(0 2px 2px black);pointer-events:none}
+#gear button:first-child:before{filter:brightness(2) drop-shadow(-.5px -1px 1px #e2f5ffbf) drop-shadow(0 2px 2px black)}
+#gear button :is(b,small){z-index:2;text-shadow:0 1px 2px black}
+#gear button:nth-child(2){--item:25%}
+#gear button:nth-child(3){--item:50%}
+#gear button:nth-child(4){--item:75%}
+#gear button:nth-child(5){--item:100%}
+body #stage :is(#mission,#radioFeed,#mapOpen,#info,#timer,#fpvbar,.dialog,.briefText){
+ background:linear-gradient(115deg,#46545e33,#03091066),url(ui-metal.webp) repeat 0 0/256px;
+ border:0;border-image:url(ui-panel.webp) 64 / 12px;box-shadow:none;clip-path:var(--cut)}
+body #stage #mapOpen{padding:5px}
+body #stage #air:before{background:none;border-image:url(ui-steel.webp) 64 / 6px}
+body #stage #hpbar{background:currentColor url(ui-steel.webp) center/100% 100%;background-blend-mode:screen}
+body #stage :is(#tools button,#height button,#reload,#fire,#sprint,#crouch) svg,#close svg{
+ filter:drop-shadow(0 -1px 0 #fff6) drop-shadow(0 2px 1px #000)}
+#stage :is(#crouch,#sprint).on{
+ outline:2px solid var(--gold);outline-offset:-3px;
+ box-shadow:inset 0 0 20px #ffae008c}
+body #stage #fire.off{
+ position:fixed;opacity:.82;filter:grayscale(1) brightness(.65)}
+#fire.off::after{
+ content:"";position:absolute;width:82%;height:5px;background:white;
+ transform:rotate(-45deg);box-shadow:0 0 0 2px #111;border-radius:4px}
+@media (orientation:landscape) and (max-height:500px){
+ .dialog:has(#retry) #panel .row{padding-block:2px;line-height:16px}
+ .dialog:has(#retry) #panel p{margin-block:4px;line-height:1.25}
+ .dialog:has(#retry){padding-block:14px}
+}
+
+body .callActions #accept:focus-visible{outline:none;filter:brightness(1.07)}
+#keys{background:#071019d9;box-shadow:0 0 7px #07101999;border-radius:5px;padding:5px 9px;color:#f5f7fa}
+#keys kbd{display:inline-block;background:#34424d;border:1px solid #94a1aa;border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:white;font:700 12px/1.2 Inter,sans-serif}
+@media(max-height:440px) and (orientation:landscape){
+ .briefText h1{margin:5px 0;font-size:30px}
+ .briefText p{margin-bottom:5px}
+ .callActions{margin-top:8px}
+ .callActions button{padding-inline:12px}
+}
+
+#radioFeed.fox:not([hidden]){
+ width:min(338px,100vw - var(--left) - var(--right));min-height:72px;padding:9px 14px 9px 80px}
+#radioFeed.fox::before{width:64px;height:64px;left:5px;top:4px;clip-path:none}
+#stage.aiming :is(#mission,#radioFeed){opacity:.6}
+#stage.aiming:not(.flying) #action{
+ left:calc(50% + var(--belt-half) + 12px);transform:none;
+ bottom:calc(var(--bottom) + var(--belt-height) - 44px);
+ max-width:calc(50% - var(--belt-half) - 12px - var(--right));white-space:normal
+}
+@media(max-height:440px) and (orientation:landscape){
+ #stage.aiming #radioFeed.fox:not([hidden]){max-width:43vw}
+}
+@media(orientation:portrait){
+ #stage.aiming #radioFeed.fox:not([hidden]){top:calc(var(--top) + 128px)}
+}
+
+.callActions a{align-self:center;color:var(--gold);font-weight:700}

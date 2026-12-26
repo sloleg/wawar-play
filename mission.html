@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#171d1f">
+<title>Рубеж · Тихий эфир</title>
+<link rel="preload" href="agent.webp" as="image">
+<link rel="preload" href="rural-path.webp" as="image">
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="fpv.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4m1 1c5-5 8 4 14 0v10c-6 4-9-5-14 0"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.8 2.4Q12 12.5 12 14m0 3v.2"/></symbol>
+<symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m-6 0 6-6"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-med" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-squad" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 7m2 2q4 1 4 6"/></symbol>
+<symbol id="i-head" viewBox="0 0 24 24"><path d="m3 11 9-6 9 6m-18 6 9-6 9 6" stroke-width="3"/></symbol>
+<symbol id="i-aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zm6-2v15m6-12v15"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13z"/><circle cx="12" cy="9" r="3"/></symbol>
+<symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="11" r="2"/><path d="M12 13v9M7 6a7 7 0 0 0 0 10M17 6a7 7 0 0 1 0 10M4 3a11 11 0 0 0 0 16M20 3a11 11 0 0 1 0 16"/></symbol>
+<symbol id="i-return" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6m-6-6h11a6 6 0 0 1 0 12h-2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="2.6"/></symbol>
+<symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/><path d="M8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3m14-8h3m-3 4h3m-3 4h3M9 9h6v6H9Z"/></symbol>
+<symbol id="i-battery" viewBox="0 0 24 24"><path d="M2 6h17v12H2zM22 10v4M5 9v6m4-6v6m4-6v6"/></symbol>
+</defs></svg>
+<main id="stage">
+<canvas id="view"></canvas><div id="vignette"></div><canvas id="fx"></canvas>
+<section id="mission">
+<button id="brief" aria-label="Задачи миссии"><span id="unit"><svg><use href="#i-squad"/></svg> D4</span><strong>Тихий эфир</strong><span id="count">01 / 07</span></button>
+<div id="objective"></div><div id="hint"></div><div id="steps"></div>
+</section>
+<div id="compass"></div>
+<div id="tools">
+<button id="camera" title="Сменить вид [V]" aria-label="Сменить камеру"><svg><use href="#i-aim"/></svg></button>
+<button id="sound" title="Звук" aria-label="Звук"></button>
+<button id="help" title="Управление [H]" aria-label="Управление"><svg><use href="#i-help"/></svg></button>
+<button id="full" aria-label="На весь экран"><svg><use href="#i-full"/></svg></button>
+</div>
+<div id="timer" hidden></div>
+<div id="radioFeed" role="status" hidden></div>
+<button id="dest" aria-label="К точке задания"><span id="dist"></span><i></i></button>
+<div id="mapBox"><button id="mapOpen" aria-label="Тактическая карта"><canvas id="small" width="300" height="300"></canvas><div><svg><use href="#i-map"/></svg> ФЕРМА <kbd>M</kbd></div></button></div>
+<section id="gr">
+ <div id="belt"><div id="gear"></div>
+ <button id="info" aria-label="Перезарядить"><div class="topline"><b id="ammo">30</b><span id="stock">/ 90</span><span id="gun">АК-12</span><kbd>R</kbd></div>
+ <div class="health"><svg><use href="#i-med"/></svg><i><em id="hpbar"></em></i><strong id="hp">100</strong></div></button>
+ <div id="keys"></div></div>
+ <button id="reload" aria-label="Перезарядить"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/><path fill="currentColor" d="M11 8h2v8h-2z"/></svg></button>
+</section>
+<section id="air" hidden>
+ <div id="fpvbar"><span class="rec" aria-hidden="true"></span><span id="sortie">FPV–01</span><i></i><svg><use href="#i-battery"/></svg><span id="power"></span><span id="link" class="signal" role="img" aria-label="Связь"></span><i></i><span id="alt"></span></div>
+ <div id="airControls">
+  <button id="strike" aria-label="Атака FPV"><svg viewBox="0 0 24 24"><path d="M12 2l3 7 7-2-5 6 4 6-7-2-4 5-1-7-7-1 6-5z"/></svg><span>Атака</span><kbd>E</kbd></button>
+  <button id="land" aria-label="К бойцу"><svg><use href="#i-return"/></svg><span>К бойцу</span><kbd>4</kbd></button>
+  <button id="center" aria-label="Курс на цель"><svg><use href="#i-aim"/></svg><span>Курс на цель</span><kbd>Q</kbd></button>
+  <button id="thermal" aria-label="Тепловизор"><svg><use href="#i-chip"/></svg><span>Тепловизор</span><kbd>T</kbd></button>
+ </div>
+ <div id="airKeys">WASD · Полёт　 R · Взлёт　 F · Снижение и посадка　 Обзор · Потяните мышью</div>
+ <div id="attackLabel" hidden></div>
+ <div id="height"><button id="up" aria-label="Набрать высоту">+</button><button id="down" aria-label="Снизиться">−</button></div>
+</section>
+<div id="stick"><div id="knob"></div></div>
+<button id="fire" aria-label="Огонь"><svg viewBox="0 0 32 32"><path fill="currentColor" stroke="none" transform="rotate(35 16 16)" d="M12 12h8v13h-8zm1-2q0-5 3-9 3 4 3 9zm-1 17h8v3h-8z"/></svg></button>
+<button id="crouch" aria-label="Присесть"><svg viewBox="0 0 24 24"><circle cx="15" cy="5" r="2"/><path d="M12 8l-5 5 8 1 4 6M7 13l3 6H4M11 9l4 2h5"/></svg></button>
+<button id="sprint" aria-label="Бег"><svg viewBox="0 0 24 24"><circle cx="16" cy="4" r="2"/><path d="M4 10l4-3 5 1-4 6 6 2-1 6M10 13l-4 6H2M13 8l3 4 5-2"/></svg></button>
+<button id="action" hidden></button>
+<div id="notice" hidden></div>
+<div id="overlay" hidden><section role="dialog" aria-modal="true" class="dialog"><header><h2 id="heading"></h2><button id="close" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></header><div id="panel"></div>
+<footer class="credits">Модели изменены · CC BY 4.0<br>
+LOLIPOP, Elisey, jeandiz, abdlilah ben, MissingTray1151, notcplkerry, Sargis Ter-Grigoryan, Brout и GameDev Nick<br>
+CC0 · Poly Haven и ambientCG<br>
+<a href="credits.txt" target="_blank" rel="noopener">Модели, источники и лицензии ↗</a></footer></section></div>
+<section id="intro" role="dialog" aria-modal="true" aria-labelledby="callTitle" hidden>
+ <div class="callsheet">
+  <div class="campaign"><svg viewBox="0 0 32 32"><path d="M2 5l8 3 6-2 6 2 8-3-3 13-11 11L5 18Z M2 5l10 12 4 12 4-12L30 5M5 18l7-1-4-4M27 18l-7-1 4-4M10 8l6 5 6-5"/></svg>РУБЕЖ <em></em><span>СЕКТОР D4</span></div>
+  <div class="speaker"><img src="agent.webp" alt="Вера с позывным Лиса, связистка отряда" draggable="false"></div>
+  <div class="briefText">
+   <div class="callInfo"><i></i>ВЕРА «ЛИСА» <span>СВЯЗИСТКА</span></div>
+   <h1 id="callTitle">Тихий эфир</h1>
+   <p>Север ранен. Последний сигнал пришёл от водонапорной башни. Дорогу перекрыли солдаты и броневик.</p>
+   <p>Бери FPV. Сначала уберём броневик, потом найдём Севера. Я с тобой, прикрою.</p>
+   <div class="callActions"><button id="accept" class="primary">Принять задание <kbd>E</kbd></button><button id="later">Позже</button><a href="./">Штурм 4×4</a></div>
+  </div>
+ </div>
+</section>
+<div id="loading">
+ <section class="brand"><i class="crest"></i><h1>РУБЕЖ</h1><small>ТИХИЙ ЭФИР</small></section>
+ <footer><b id="loadPct">0%</b><p id="loadText">Загружаем модели и местность…</p>
+ <div id="loadLine"></div>Чтобы увидеть задачи и отдать приказ Лисе, нажмите на название миссии.</footer>
+</div>
+</main>
+<script src="gear.js"></script>
+<script type="module">
+const belt=document.getElementById("belt")
+const actionButton=document.getElementById("action")
+new ResizeObserver(()=>{
+ const {width,height}=belt.getBoundingClientRect()
+ actionButton.style.setProperty("--belt-half",width/2+"px")
+ actionButton.style.setProperty("--belt-height",height+"px")
+}).observe(belt)
+
+// The game replaces the hint with plain text when the control mode changes.
+const hints=document.getElementById('keys')
+new MutationObserver(()=>{
+ if(hints.childElementCount)return
+ const parts=hints.textContent.split(/(WASD|Shift|ЛКМ|ПКМ|C|5)/)
+ if(parts.length>1)hints.replaceChildren(...parts.map((part,i)=>{
+  if(i%2===0)return part
+  const key=document.createElement('kbd')
+  key.textContent=part
+  return key
+ }))
+}).observe(hints,{childList:true})
+
+import('./game.js').catch(e=>{document.getElementById('loadText').textContent='Ошибка загрузки. '+e.message;console.error(e)})
+</script>
+</body></html>

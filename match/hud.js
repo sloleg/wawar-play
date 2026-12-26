@@ -1,0 +1,98 @@
+import {drawTransmission} from '../transmission.js'
+import {instruments} from './instruments.js'
+import {bodyPoint, crosshair, scatter} from '../aim.js'
+import {roles, teams, clamp, distance, vec} from './rules.js'
+
+let spread = 14
+
+export function drawHUD(ctx, game, camera, input, hitTime, pick) {
+  if (game.replay || game.winner !== null) return
+  const w = innerWidth, h = innerHeight
+  const player = game.player
+  const airborne = game.spectator || player.flight
+  if (player.flight) drawTransmission(ctx, w, h, game.time, player.flight.signal)
+  const origin = airborne?.pos ?? bodyPoint(player)
+  function project(p) {
+    const q = p.clone().project(camera)
+    if (q.z < -1 || q.z > 1) return null
+    return {x: (q.x + 1) * w / 2, y: (1 - q.y) * h / 2}
+  }
+  ctx.save()
+  ctx.font = '700 12px Inter'
+  ctx.textAlign = 'center'
+  ctx.shadowColor = '#000'
+  ctx.shadowBlur = 4
+  const base = game.bases[1]
+  const point = !player.flight && project(base.pos.clone().add(vec(0, 3.2, 0)))
+  if (point) {
+    const x = clamp(point.x, 62, w - 62)
+    const belowScore = w <= 720 || h <= 620 ? 93 : 119
+    const y = clamp(point.y - 36, airborne ? 120 : belowScore, h - 126)
+    ctx.fillStyle = '#0c1116d6'
+    ctx.fillRect(x - 53, y - 18, 106, 24)
+    ctx.fillStyle = teams[1].color
+    ctx.fillText('СЕВЕР · ' + Math.round(distance(origin, base.pos)) + ' м', x, y - 2)
+    ctx.beginPath()
+    ctx.moveTo(x - 5, y + 9)
+    ctx.lineTo(x + 5, y + 9)
+    ctx.lineTo(x, y + 15)
+    ctx.fill()
+  }
+  for (const actor of game.units) {
+    if (!actor.hp || (actor === player && !airborne)) continue
+    const d = distance(origin, actor.pos)
+    if (actor.team && (d > (actor.crouch ? 12 : 32) || game.nav.blocked(origin, bodyPoint(actor)))) continue
+    const label = project(actor.pos.clone().add(vec(0, actor.crouch ? 1.55 : 2.08, 0)))
+    if (!label || d > 45) continue
+    const {x,y} = label
+    ctx.fillStyle = teams[actor.team].color
+    if (d < 21 || !actor.team) ctx.fillText(actor.name, x, y - 7)
+    ctx.fillStyle = '#15232c'
+    ctx.fillRect(x - 12, y - 3, 24, 5)
+    ctx.fillStyle = teams[actor.team].color
+    ctx.fillRect(x - 11, y - 2, 22 * actor.hp / roles[actor.role].health, 3)
+    if (game.time - actor.healedAt < 1.2) {
+      ctx.fillStyle = '#a4ff98'
+      ctx.fillText('+', x, y - 22)
+    }
+  }
+  const elapsed = game.time - player.hurtAt
+  if (elapsed < 0.6 && player.hp) {
+    const fog = ctx.createRadialGradient(w / 2, h / 2, h / 4, w / 2, h / 2, Math.max(h,w) / 1.6)
+    fog.addColorStop(0, 'transparent')
+    fog.addColorStop(1, 'rgba(255,45,20,' + (0.6 - elapsed) + ')')
+    ctx.fillStyle = fog
+    ctx.fillRect(0, 0, w, h)
+  }
+  if (player.flight) instruments(ctx, w, h, player.flight, game.north, base)
+  else if (!game.spectator) {
+    const {x,y} = input.pixel()
+    // The bars show where the next round may go.
+    const wide = !pick ? 5 : crosshair(scatter(player.weapon, {...player, aimed: input.aiming}), camera, origin, pick, h)
+    spread += (wide - spread) * 0.3
+    const gap = Math.max(5, spread)
+    ctx.translate(x, y)
+    ctx.strokeStyle = player.throwing ? '#ffc259' : '#fff'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    for (let i = 0; i < 4; i++) {
+      ctx.moveTo(gap, 0)
+      ctx.lineTo(gap + 9, 0)
+      ctx.rotate(Math.PI / 2)
+    }
+    ctx.stroke()
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(-1.5, -1.5, 3, 3)
+    if (game.time - hitTime < 0.22) {
+      ctx.strokeStyle = '#ff775a'
+      ctx.beginPath()
+      for (let i = 0; i < 4; i++) {
+        ctx.moveTo(6, 6)
+        ctx.lineTo(13, 13)
+        ctx.rotate(Math.PI / 2)
+      }
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+}

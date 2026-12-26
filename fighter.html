@@ -1,0 +1,22 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Рубеж: полигон</title>
+<link rel="stylesheet" href="match/style.css">
+<style>
+#cross{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}#cross i{position:absolute;background:#fff;box-shadow:0 0 3px #000}#cross i:nth-child(-n+2){width:2px;height:9px;left:-1px}#cross i:nth-child(3),#cross i:nth-child(4){height:2px;width:9px;top:-1px}#cross i:last-child{width:3px;height:3px;left:-1.5px;top:-1.5px}#cross.hit i{background:#ff775a}#cross.nade i{background:#ffc259}
+#hud #feed{top:var(--edge);max-width:300px}#feed div{width:fit-content;margin-left:auto;transition:opacity .6s}#feed b{color:var(--gold)}
+#keys{left:var(--edge);top:var(--edge);display:grid;grid-template-columns:auto auto;gap:5px 10px;align-items:center;padding:12px 14px;background:var(--glass);border-radius:4px;font-size:12px}#keys kbd{margin:0;justify-self:start}#keys kbd.on{background:var(--gold);color:#161812;border-color:var(--gold)}
+#drill{top:var(--edge);left:50%;transform:translateX(-50%);padding:9px 14px;background:var(--glass);border-radius:4px;color:var(--gold);font:700 18px Os}#drill:empty{display:none}
+#view-set{right:var(--edge);bottom:var(--edge);width:310px;padding:12px 14px;background:var(--glass);border-radius:4px;font-size:12px;z-index:3;pointer-events:auto}#view-set[hidden]{display:none}#view-set b{color:var(--gold);font-size:13px}#view-set label{display:grid;grid-template-columns:118px 1fr 46px;gap:8px;align-items:center;margin-top:8px}#view-set input{width:100%;margin:0;accent-color:#ffc259}#view-set output{text-align:right}#view-set p{display:flex;gap:8px;margin:12px 0 0}#view-set button{font-size:12px;padding:6px 10px}
+#start{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#04090dc9;text-align:center}#start h1{margin:0;font-size:clamp(40px,8vh,72px)}#start p{margin:0}
+#maps{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}#maps button{display:grid;gap:4px;padding:8px 8px 11px;text-align:left}#maps canvas{display:block;width:clamp(150px,30vh,288px);height:auto;border-radius:3px}#maps small{font-weight:400;opacity:.8}#maps button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);box-shadow:inset 0 -3px var(--gold)}
+#mini{width:auto;right:var(--edge);bottom:var(--edge);padding:4px;background:var(--glass);border-radius:4px;font:700 12px Inter;text-align:center}#mini[hidden],#big[hidden],#view-set:not([hidden])~#mini{display:none}#mini canvas{display:block;width:190px;height:150px;border-radius:3px}#zone{padding:5px 0 2px}
+#big{left:50%;top:50%;transform:translate(-50%,-50%);padding:8px;background:var(--glass);border-radius:4px;z-index:2}#big canvas{display:block;width:min(86vw,108vh);height:auto}
+</style>
+<canvas id="view"></canvas>
+<section id="hud"><div id="keys"></div><div id="feed"></div><div id="drill"></div>
+<div id="view-set" hidden><b>Камера сверху</b><div id="sliders"></div><p><button id="v-reset">Как в игре</button><button id="v-close">Закрыть [O]</button></p></div>
+<div id="mini" hidden><canvas id="mini-map" width="380" height="300"></canvas><div id="zone"></div></div>
+<div id="big" hidden><canvas id="big-map" width="1440" height="1064"></canvas></div>
+<section id="ground"><button id="ammo" title="Перезарядить [R]"><div id="name">Спецназ</div><div id="bullets"></div></button><div id="inventory"></div><div id="hint"></div></section></section>
+<div id="cross"><i></i><i></i><i></i><i></i><i></i></div>
+<div id="start"><h1>ПОЛИГОН</h1><p id="msg">ПКМ: вид из-за плеча. Колесо: ближе и дальше.</p><div id="maps" role="group" aria-label="Карта"></div><button id="go" class="primary" disabled>Загрузка…</button><button id="v-open">Настройки камеры</button></div>
+<script src="gear.js"></script><script type="module" src="fighter.js"></script></html>

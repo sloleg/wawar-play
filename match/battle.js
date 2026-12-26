@@ -1,0 +1,157 @@
+import {facing, startJump, turn, updateJump} from '../motion.js'
+import {obstacleBox} from '../path3.js'
+import {roles, teams, guns, forts, fortHealth, netHealth, netSize, bearing, distance, vec, forward} from './rules.js'
+import {fire, heal, reload, placeMine, throwGrenade, updateExplosives} from './combat.js'
+import {fly, launch, updateFlight} from './flight.js'
+import {updateBot} from './ai.js'
+
+function spawn(game, unit) {
+  // Land at the forward point unless the enemy already holds it
+  const near = unit.forward && !game.units.some(u => u.team !== unit.team && u.hp && distance(u.pos, unit.forward) < 25)
+  const pos = (near ? unit.forward : unit.spawn).clone()
+  const {turn} = game.bases[unit.team]
+  const kit = roles[unit.role]
+  Object.assign(unit, {
+    pos, yaw: turn, speed: 0, heading: turn,
+    look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, airborne: false, steady: false, pendingShot: null,
+    hp: kit.health, armor: kit.armor, weapon: kit.items[0],
+    ammo: {rifle: guns.rifle.size, pistol: guns.pistol.size}, reloadAt: 0,
+    mines: 2, grenades: 3, useAt: 0, fireAt: 0, shieldUntil: game.time + 2.5,
+    throwing: false, aimed: false, crouch: false, sprint: false, flight: null, launchAt: null, returnAt: 0,
+    target: null, memory: null, attacker: null, stance: 'advance', route: [],
+    shotAt: -10, hurtAt: -10, healedAt: -10, spottedUntil: 0,
+    scanAt: game.time, planAt: 0, burstAt: 0, burst: 2, coverAt: 0, mineAt: 0, flank: unit.id % 2 ? 1 : -1
+  })
+  if (unit === game.player) game.spectator = null
+  game.events.push({type: 'spawn', actor: unit})
+}
+
+export function createBattle(world, role, random = Math.random) {
+  const bases = (world.forts ?? forts).map(b => ({
+    team: b.base, turn: b.turn, pos: vec(b.x, 1.5, b.z), hp: fortHealth, hurtAt: -10,
+    net: netHealth, cover: obstacleBox({...b, ...netSize, a: b.turn})
+  }))
+  const game = {
+    bases, nav: world.nav, barriers: world.barriers, random, units: [], time: 0, winner: null,
+    grenades: [], mines: [], events: [], replay: null, spectator: null,
+    north: world.flip ? Math.PI : 0, lanes: world.lanes, cruise: world.cruise ?? 8
+  }
+  const start = world.start ?? {x: 0, z: 31}
+  for (const [team, base] of bases.entries()) {
+    // In front of the fort, spread along its long side
+    const front = forward(base.turn)
+    const side = forward(base.turn - Math.PI / 2).multiplyScalar(team ? -1 : 1)
+    for (const [i, key] of Object.keys(roles).entries()) {
+      const {x, z} = base.pos.clone().addScaledVector(side, [1.4, -1.5, -3.4, 3.4][i]).addScaledVector(front, i === 0 ? 5 : 4)
+      const point = game.nav.path(start.x, start.z, x, z).at(-1) || {x, z}
+      const actor = {
+        id: game.units.length, team, role: key, name: teams[team].names[i],
+        spawn: vec(point.x, 0, point.z), kills: 0, deaths: 0, damage: 0, healAt: 0, droneAt: 0
+      }
+      if (world.rally) {
+        const {x: X, z: Z} = world.rally[team]
+        const dx = side.x * (i - 1.5) * 1.7, dz = side.z * (i - 1.5) * 1.7
+        const spot = game.nav.path(X, Z, X + dx, Z + dz).at(-1) || {x: X, z: Z}
+        actor.forward = vec(spot.x, 0, spot.z)
+      }
+      if (!team && role === key) game.player = actor
+      game.units.push(actor)
+      spawn(game, actor)
+    }
+  }
+  return game
+}
+
+function move(game, actor, direction, length, dt) {
+  const p = actor.pos
+  const to = game.nav.slide(p.x, p.z, direction.x * length, direction.z * length)
+  actor.speed = Math.hypot(p.x - to.x, p.z - to.z) / dt
+  if (actor.speed > 0.01) actor.heading = bearing(p, to)
+  p.set(to.x, p.y, to.z)
+}
+
+function control(game, player, input, dt) {
+  if (player.flight || player.launchAt) return updateFlight(game, player, input, dt)
+  const {yaw = 0, aimed, item} = input
+  if (item || aimed || input.cancel || input.reload) player.pendingShot = null
+  const target = input.fire ? input.target : player.pendingShot
+  player.pendingShot = null
+  player.aimed = !!aimed
+  if (item && roles[player.role].items.includes(item)) {
+    if (guns[item]) player.throwing = false
+    if (guns[item] && player.weapon !== item) {
+      player.weapon = item
+      player.reloadAt = 0
+    }
+    if (item === 'fpv' && player.droneAt <= game.time && !player.leap) return launch(game, player, yaw)
+    if (item === 'aid') heal(game, player)
+    if (item === 'mine') placeMine(game, player)
+    if (item === 'grenade' && player.grenades) player.throwing = !player.throwing
+  }
+  if (input.cancel) player.throwing = false
+  if (input.reload) reload(game, player)
+  const dir = forward(yaw).multiplyScalar(input.forward || 0)
+    .addScaledVector(forward(yaw - Math.PI / 2), input.side || 0).clampLength(0, 1)
+  if (input.jump && !player.crouch) startJump(player, player.speed, player.sprint)
+  player.sprint = !!(input.run && !aimed && dir.lengthSq())
+  player.crouch = !!input.crouch && !player.sprint
+  const speed = roles[player.role].speed * (player.sprint ? 1.46 : player.crouch ? 0.46 : aimed ? 0.54 : 1)
+  move(game, player, dir, speed * dt, dt)
+  // Keep the torso trained on the sight between shots. Feet still follow
+  // the actual displacement, including strafing and sliding along a wall.
+  if (player.sprint) player.lookUntil = 0
+  player.pitch = aimed ? -(input.pitch ?? 0) : 0
+  if (aimed) player.look = yaw
+  else if (target && !player.sprint) player.look = bearing(player.pos, target)
+  else if (game.time >= player.lookUntil) player.look = null
+  if (!target || player.sprint) return
+  if (player.throwing) {
+    if (input.pressed) {
+      throwGrenade(game, player, target)
+      player.throwing = false
+    }
+    return
+  }
+  if (game.time < player.useAt || game.time < player.fireAt || player.reloadAt) return
+  // Preserve a quick overhead click while turning, as in the mission.
+  // Shoulder shots always use the reticle sampled at the instant of the click.
+  if (!aimed && !facing(player.yaw, player.look)) player.pendingShot = target
+  else if (fire(game, player, target, aimed)) player.lookUntil = game.time + 1.25
+}
+
+export function advance(game, input, dt) {
+  if (game.replay) {
+    game.replay.elapsed += dt
+    if (input.cancel || game.replay.elapsed > game.replay.impactAt + 1.65) game.replay = null
+    return
+  }
+  if (game.winner !== null) return
+  game.time += dt
+  if (game.spectator) {
+    const camera = game.spectator
+    camera.pos.copy(fly(camera, input, dt, input.run ? 17 : 10, game.nav.limit))
+    if (camera.pos.y < 0.6) camera.velocity.y = 0
+    camera.pos.y = Math.max(0.6, camera.pos.y)
+  }
+  for (const actor of game.units) {
+    updateJump(actor, dt)
+    // Recoil settles once the burst is over.
+    if (game.time > actor.fireAt + 0.04) actor.bloom *= Math.exp(-5 * dt)
+    if (!actor.hp) {
+      if (game.time >= actor.returnAt) spawn(game, actor)
+      continue
+    }
+    if (actor.reloadAt && actor.reloadAt <= game.time) {
+      actor.ammo[actor.weapon] = guns[actor.weapon].size
+      actor.reloadAt = 0
+    }
+    if (actor === game.player) control(game, actor, input, dt)
+    else updateBot(game, actor, dt, move)
+    actor.steady = actor.look != null && !actor.sprint && !actor.flight && !actor.launchAt
+    if (actor.look != null || actor.speed > 0) {
+      actor.yaw = turn(actor.yaw, actor.look ?? actor.heading, dt, actor.steady)
+    }
+    if (game.winner !== null || game.replay) return
+  }
+  updateExplosives(game, dt)
+}

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#11181a">
+<title>Рубеж · Штурм</title>
+<link rel="icon" type="image/svg+xml" href="match/crest.svg">
+<link rel="stylesheet" href="match/style.css">
+<link rel="stylesheet" href="fpv.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z"/></symbol>
+  <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M4 20v-8h5v8m0 0V4h6v16m0 0V9h5v11M2 20h20"/></symbol>
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+  <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m-6 0 6-6"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+  <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4m1 1c5-5 8 4 14 0v10c-6 4-9-5-14 0"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+</defs></svg>
+<canvas id="view"></canvas><canvas id="fx"></canvas>
+<main id="lobby">
+  <header><div class="brand"><img src="match/crest.svg" alt="">РУБЕЖ</div>
+    <div id="daylight" role="group" aria-label="Время суток">
+      <button data-period="morning"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M3 10l2 2m16-2-2 2M12 8V2m-3 3 3-3 3 3"/></svg>Утро</button>
+      <button data-period="day"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>День</button>
+      <button data-period="evening"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M3 10l2 2m16-2-2 2M12 2v6m-3-3 3 3 3-3"/></svg>Закат</button>
+      <button data-period="night"><svg viewBox="0 0 24 24"><path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5ZM17 3v6m-3-3h6"/></svg>Ночь</button>
+    </div>
+  </header>
+  <section class="brief">
+    <div class="eyebrow"><i></i> <span id="sector">ФЕРМА &nbsp; / &nbsp; СЕКТОР D4</span></div>
+    <h1>ШТУРМ</h1>
+    <div class="mode">4 × 4 <span></span> БОЙ С БОТАМИ</div>
+    <p>Сбейте сетку автоматом или гранатой и разрушьте северный опорник.</p>
+    <div id="maps" role="group" aria-label="Карта"></div>
+  </section>
+  <section class="selection">
+    <div class="eyebrow">ВЫБЕРИТЕ РОЛЬ <hr> <b>ЮГ</b></div>
+    <div id="roles"></div>
+    <footer><p id="description"></p><button class="primary" id="deploy" disabled>Загрузка…</button></footer>
+    <div id="progress"></div>
+    <a class="credits" href="credits.txt" target="_blank" rel="noopener">Модели и лицензии ↗</a>
+  </section>
+</main>
+<section id="hud" hidden>
+  <button id="map" aria-label="Карта"><canvas id="mini" width="300" height="300"></canvas><span>ФЕРМА <kbd>M</kbd></span></button>
+  <div id="status">
+    <div class="base"><strong>ЮГ</strong><b></b><i></i><small>Сетка <span></span></small></div>
+    <time></time>
+    <div class="base"><strong>СЕВЕР</strong><b></b><i></i><small>Сетка <span></span></small></div>
+  </div>
+  <nav>
+    <button id="scores" title="Статистика [Tab]" aria-label="Статистика"><svg><use href="#chart"/></svg></button>
+    <button id="sound" title="Звук" aria-label="Звук"><svg><use href="#silent"/></svg></button>
+    <button id="full" title="Во весь экран" aria-label="Во весь экран"><svg><use href="#expand"/></svg></button>
+    <button id="help" title="Пауза и управление [H]" aria-label="Пауза и управление">?</button>
+  </nav>
+  <div id="feed"></div>
+  <div id="notice" role="status"></div>
+  <section id="ground">
+    <button id="ammo" title="Перезарядить [R]">
+      <div id="name"></div>
+      <div id="bullets"></div>
+      <div id="health"></div>
+    </button>
+    <div id="inventory"></div>
+    <div id="hint"></div>
+    <button id="aim" class="touch" aria-label="Прицел"><svg><use href="#target"/></svg></button>
+    <button id="crouch" class="touch">Сесть</button>
+    <button id="run" class="touch">Бег</button>
+  </section>
+  <section id="air" hidden>
+    <div id="telemetry"></div>
+    <div id="battery">
+      <span class="rec" aria-hidden="true"></span>
+      <span class="cells" aria-label="Заряд"></span><b id="percent"></b>
+      <span id="endurance" title="Остаток времени при зависании"></span>
+      <span id="link" class="signal" role="img" aria-label="Связь"></span>
+      <span id="away" title="До оператора"></span>
+    </div>
+    <div id="flightWarning" role="status"></div>
+    <div id="guide"></div>
+    <button id="cancel">К бойцу <kbd>Esc</kbd></button>
+    <button class="touch" id="up" aria-label="Взлететь или подняться">+</button><button class="touch" id="down" aria-label="Снизиться или сесть">−</button>
+  </section>
+  <button id="trigger" class="touch" aria-label="Огонь"><svg><use href="#target"/></svg></button>
+  <div id="stick" class="touch"><i id="knob"></i></div>
+  <section id="replay" hidden><span>● &nbsp; ПОВТОР FPV</span><button id="skip">Пропустить <kbd>Esc</kbd></button></section>
+</section>
+<section id="modal" hidden><article>
+  <header><h2 id="heading"></h2><button id="close" aria-label="Закрыть">×</button></header>
+  <div id="content"></div>
+  <footer><button id="leave">Выбор роли</button><button class="primary" id="resume">Продолжить</button></footer>
+</article></section>
+<section id="scoreboard" hidden><article><header><h2>Статистика</h2><button id="hideScore" aria-label="Закрыть статистику">×</button></header><div id="table"></div></article></section>
+<script src="gear.js"></script>
+<script type="module">
+import('./match/main.js').catch(error => {
+  document.getElementById('description').textContent = 'Ошибка загрузки. ' + error.message
+  console.error(error)
+})
+</script>
+</body></html>

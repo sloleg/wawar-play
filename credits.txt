@@ -1,0 +1,44 @@
+Рубеж — модели техники
+
+This work is based on "BTR 80" (https://sketchfab.com/3d-models/btr-80-004c8509eb1e4aad8093eba9b4707e79) by Brout (https://sketchfab.com/davidbroutian) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Abandoned Soviet BTR - 80" (https://sketchfab.com/3d-models/abandoned-soviet-btr-80-32145d6303e5487e9d92097b9845ef02) by GameDev Nick (https://sketchfab.com/GameDevNick) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Ural 4320" (https://sketchfab.com/3d-models/ural-4320-f953c51a5dbc4a15949f4dcc0905c4e8) by Brout (https://sketchfab.com/davidbroutian) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Изменения включают масштабирование, поворот, упаковку геометрии, атласы WebP, маркировку БТР и упрощение подбитой машины.
+
+Растительность, персонажи и оружие · CC BY 4.0
+Модели изменены для игры.
+
+This work is based on "Five Birch trees pack (lowpoly, LODs)" (https://sketchfab.com/3d-models/five-birch-trees-pack-lowpoly-lods-08fe5117138e4fdaa7ca440ef1201e07) by LOLIPOP (https://sketchfab.com/lolipop_1707) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Maple trees pack (lowpoly, game ready, LODs)" (https://sketchfab.com/3d-models/maple-trees-pack-lowpoly-game-ready-lods-b5d2833c258f4054a01ee2b4ef85adf0) by LOLIPOP (https://sketchfab.com/lolipop_1707) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Pine trees pack (lowpoly, game ready, LODs)" (https://sketchfab.com/3d-models/pine-trees-pack-lowpoly-game-ready-lods-e1e9c07b8e2e445c943fec660beefba2) by LOLIPOP (https://sketchfab.com/lolipop_1707) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Lilac bush pack (12 vars, LODs, game ready)" (https://sketchfab.com/3d-models/lilac-bush-pack-12-vars-lods-game-ready-10312697ec994fc99355cb94f1963a2e) by LOLIPOP (https://sketchfab.com/lolipop_1707) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Grass pack (lowpoly, game-ready)" (https://sketchfab.com/3d-models/grass-pack-lowpoly-game-ready-422f42f618d342c6958b02613dc57403) by LOLIPOP (https://sketchfab.com/lolipop_1707) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Tactical Soldier (game ready) low poly" (https://sketchfab.com/3d-models/tactical-soldier-game-ready-low-poly-2bfce585144d4403a3ddf76a0e65767a) by MissingTray1151 (https://sketchfab.com/MissingTray1151) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Marine_Walk_with_rifle" (https://sketchfab.com/3d-models/marine-walk-with-rifle-094a698e3ddf44cc87385eadea1350e2) by Elisey (https://sketchfab.com/dwelfster) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Low-Poly AK-12" (https://sketchfab.com/3d-models/low-poly-ak-12-c4a69e36c59a480092d5ac91673713f0) by notcplkerry (https://sketchfab.com/notcplkerry) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "AK-74m (Kalashnikov)" (https://sketchfab.com/3d-models/ak-74m-kalashnikov-6a2f3147ba534f1ca901450baa6f66b9) by Sargis Ter-Grigoryan (https://sketchfab.com/SargisSTG) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+CC0
+Poly Haven — небо evening_road_01_puresky и фактуры (https://polyhaven.com/)
+ambientCG — фактуры (https://ambientcg.com/)
+
+Soldiers: modified geometry, rig and textures based on https://sketchfab.com/3d-models/f6923917c8014578b1c1cb2b4c249268 by Mateusz Wolinski (https://sketchfab.com/jeandiz), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). That model uses CC-BY parts by bobeer (gloves), VassKacsoHunor (goggles), Simon Coenen (helmet), Bzovius (uniform), Albin (boots) and Shedmon (balaclava).
+
+Soldier motions (stance, walk, crouch, reload, falls), retargeted and changed: https://sketchfab.com/3d-models/37566d930fa7404f87847b7fca8dca97 by abdlilah ben (https://sketchfab.com/m152027350), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+Running: motion data from mocap.cs.cmu.edu, created with funding from NSF EIA-0196217. Trials 35_22 and 09_09, retargeted and changed.
+
+Explosion, fire and smoke sheets: Unity Labs Paris, CC0 (https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks), repacked.
+
+Armed soldier motions (rifle, pistol, jumps, grenade, falls): Adobe Mixamo (https://www.mixamo.com/), retargeted and changed. Royalty-free as part of the game, the source clips are not redistributed.

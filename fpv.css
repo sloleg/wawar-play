@@ -1,0 +1,10 @@
+/* The radio stays next to the battery in both flight views. */
+.signal{display:inline-block;width:21px;height:15px;flex-shrink:0;color:#94f8cb;
+ background:linear-gradient(to right,currentColor var(--signal,100%),#ffffff42 0);
+ clip-path:polygon(0 100%,0 80%,12% 80%,12% 100%,22% 100%,22% 60%,35% 60%,35% 100%,44% 100%,44% 40%,56% 40%,56% 100%,66% 100%,66% 20%,78% 20%,78% 100%,88% 100%,88% 0,100% 0,100% 100%)}
+.signal.fair{color:#ffcb6b}
+.signal.low{color:#ff816e}
+.rec{width:7px;height:7px;flex-shrink:0;background:#ff584b;border-radius:50%}
+.landed .rec{box-shadow:0 0 6px #ff4338;animation:recording 1.6s ease-in-out infinite}
+@keyframes recording{0%,30%,100%{opacity:.23}8%,18%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.landed .rec{animation:none}}

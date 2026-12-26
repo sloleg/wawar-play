@@ -1,0 +1,203 @@
+import {roles, clamp} from './rules.js'
+
+export function controls(screen, rig, ui) {
+  const keys = new Set()
+  let mouse, drag, firstShot, aim = false, held = false, pressed = false, cancel = false
+  let crouch = false, run = false, item, reload = false, jump = false, lift = 0
+  let stick = {x: 0, y: 0}
+  const $ = id => document.getElementById(id)
+  const game = () => ui.game
+  const playing = () => game() && !ui.paused && game().winner === null && !game().replay
+  const flying = () => !!(game()?.spectator || game()?.player.flight)
+  const ground = () => playing() && !flying() && !game().player.launchAt
+  const center = () => ({x: innerWidth / 2, y: innerHeight / 2})
+  const pixel = () => aim ? rig.movingSight ?? center() : flying() ? center() : mouse ?? center()
+  const key = name => Number(keys.has(name))
+
+  function releaseAim() {
+    aim = false
+    if (document.pointerLockElement === screen) document.exitPointerLock()
+  }
+
+  function clear() {
+    if (game()) game().player.pendingShot = null
+    keys.clear()
+    releaseAim()
+    held = pressed = cancel = crouch = run = reload = jump = false
+    item = mouse = drag = firstShot = null
+    stick = {x: 0, y: 0}
+    lift = 0
+    $('knob').style.transform = ''
+    ui.score(false)
+  }
+
+  function aimDown(event) {
+    if (!ground()) return
+    if (event) {
+      const target = rig.pick(game(), {x: event.clientX, y: event.clientY})
+      rig.aimAt(game(), target.point)
+      screen.requestPointerLock?.()?.catch?.(() => {})
+    } else rig.aimAt(game())
+    aim = true
+    run = false
+  }
+
+  function fireDown() {
+    if (!playing() || game().spectator || game().player.launchAt) return
+    held = pressed = true
+    if (ground()) {
+      // Keep a quick click tied to the reticle even if both buttons are
+      // released or the cursor moves again before the next animation frame.
+      rig.place(game(), aim)
+      firstShot = {aimed: aim, target: rig.pick(game(), pixel()).point}
+    }
+  }
+
+  // mousedown/up report individual buttons even when RMB and LMB overlap.
+  // Never use the stale screen coordinates of a pointer-locked click.
+  screen.oncontextmenu = event => event.preventDefault()
+  screen.onmousedown = e => {
+    if (!playing() || e.sourceCapabilities?.firesTouchEvents) return
+    e.preventDefault()
+    if (e.button === 2 && ground()) aimDown(e)
+    else if (e.button === 0 && !game().spectator) {
+      if (!aim) mouse = {x: e.clientX, y: e.clientY}
+      fireDown()
+    } else drag = {x: e.clientX, y: e.clientY}
+  }
+  window.addEventListener('mouseup', e => {
+    if (e.button === 2) releaseAim()
+    if (e.button === 0) held = false
+    drag = null
+  })
+  window.addEventListener('mousemove', e => {
+    if (!playing()) return
+    if (aim || flying() || drag) rig.look(game(), e.movementX, e.movementY, aim)
+    else mouse = {x: e.clientX, y: e.clientY}
+  })
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === screen && !aim) document.exitPointerLock()
+  })
+  screen.onwheel = e => {
+    e.preventDefault()
+    if (ground() && !aim) rig.ground.range = clamp(rig.ground.range + Math.sign(e.deltaY), 6, 22)
+  }
+
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return
+    const code = e.code
+    if (code === 'Space') e.preventDefault()
+    if (!game()) {
+      if (code === 'Enter' && !e.repeat && e.target === document.body) $('deploy').click()
+      return
+    }
+    if (code === 'Tab') {
+      e.preventDefault()
+      if (!e.repeat) ui.score(true)
+      return
+    }
+    if (e.repeat) return
+    if (game().replay) {
+      if (code === 'Escape' || code === 'Enter') cancel = true
+      return
+    }
+    if (game().winner !== null) return
+    if (ui.paused) {
+      if (['Escape', 'KeyM', 'KeyH'].includes(code)) ui.modal()
+      return
+    }
+    keys.add(code)
+    if (code === 'KeyM') ui.modal('map')
+    if (code === 'KeyH') ui.modal('help')
+    if (code === 'Escape') {
+      if (game().player.flight || game().player.launchAt || game().player.throwing) cancel = true
+      else ui.modal('help')
+    }
+    if (code === 'KeyC' && ground()) crouch = !crouch
+    if (code === 'KeyR' && ground()) reload = true
+    if (code === 'Space' && ground()) {
+      if (crouch) crouch = false
+      else jump = true
+    }
+    if (code === 'KeyE' && game().player.flight) pressed = true
+    if (ground() && /^Digit[1-3]$/.test(code)) item = roles[game().player.role].items[+code[5] - 1]
+  })
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Tab') ui.score(false)
+    keys.delete(e.code)
+  })
+  window.addEventListener('blur', clear)
+  document.addEventListener('visibilitychange', clear)
+
+  const pad = $('stick')
+  function hold(el, down, up) {
+    el.onpointerdown = e => {
+      e.preventDefault()
+      el.setPointerCapture(e.pointerId)
+      down(e)
+    }
+    el.onlostpointercapture = el.onpointercancel = el.onpointerup = up
+  }
+  function joystick(e) {
+    const box = pad.getBoundingClientRect()
+    const x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2
+    const radius = box.width * 0.36
+    const max = Math.max(radius, Math.hypot(x, y))
+    stick = {x: x / max, y: y / max}
+    $('knob').style.transform = 'translate(' + stick.x * radius + 'px,' + stick.y * radius + 'px)'
+  }
+  hold(pad, joystick, () => {
+    stick = {x: 0, y: 0}
+    $('knob').style.transform = ''
+  })
+  pad.onpointermove = e => { if (pad.hasPointerCapture(e.pointerId)) joystick(e) }
+  screen.onpointerdown = e => {
+    if (e.pointerType === 'mouse') return
+    e.preventDefault()
+    screen.setPointerCapture(e.pointerId)
+    drag = {id: e.pointerId, x: e.clientX, y: e.clientY}
+  }
+  screen.onpointermove = e => {
+    if (e.pointerType === 'mouse' || drag?.id !== e.pointerId || !playing()) return
+    rig.look(game(), e.clientX - drag.x, e.clientY - drag.y, aim)
+    drag.x = e.clientX
+    drag.y = e.clientY
+  }
+  screen.onlostpointercapture = () => { drag = null }
+  hold($('trigger'), fireDown, () => { held = false })
+  hold($('up'), () => { lift = 1 }, () => { lift = 0 })
+  hold($('down'), () => { lift = -1 }, () => { lift = 0 })
+  $('aim').onclick = () => aim ? releaseAim() : aimDown()
+  $('crouch').onclick = () => { crouch = !crouch; run = false }
+  $('run').onclick = () => { run = !run; crouch = false }
+  $('ammo').onclick = () => { reload = true }
+  $('cancel').onclick = $('skip').onclick = () => { cancel = true }
+  $('inventory').onclick = e => {
+    const button = e.target.closest('button')
+    if (button && ground()) item = button.dataset.item
+  }
+
+  function sample(dt) {
+    if (!ground() && aim) releaseAim()
+    const dx = key('ArrowRight') - key('ArrowLeft'), dy = key('ArrowDown') - key('ArrowUp')
+    if (playing() && (dx || dy)) rig.look(game(), dx * dt * 390, dy * dt * 310, aim)
+    const input = {
+      forward: key('KeyW') - key('KeyS') - stick.y,
+      side: key('KeyD') - key('KeyA') + stick.x,
+      up: key('KeyR') - key('KeyF') + lift,
+      yaw: rig.ground.yaw, pitch: rig.ground.pitch, aimed: aim, jump, run: run || key('ShiftLeft') || key('ShiftRight'),
+      item, crouch, reload, cancel, pressed, fire: held || pressed, detonate: pressed
+    }
+    if (firstShot) Object.assign(input, firstShot)
+    else if (input.fire && ground()) {
+      rig.place(game(), aim)
+      input.target = rig.pick(game(), pixel()).point
+    }
+    firstShot = null
+    item = null
+    reload = pressed = cancel = jump = false
+    return input
+  }
+
+  return {sample, clear, pixel, get aiming() { return aim }}
+}

@@ -1,0 +1,199 @@
+import {accuracy, scatter, shot, bodyPoint} from '../aim.js'
+import {attackSurfaces, bearing, distance, enemies, forward, guns, roles, healing, healRadius, healCooldown, remoteFloor, respawnDelay, siegeRange, vec} from './rules.js'
+
+export function canAct(game, actor) {
+  return game.winner === null && actor.hp > 0 && !actor.flight && !actor.launchAt
+}
+
+export function hurt(game, source, target, amount, weapon) {
+  if (game.winner !== null || target.team === source.team || !target.hp || game.time < target.shieldUntil) return
+  const armor = Math.min(target.armor, amount)
+  target.armor -= armor
+  target.hp = Math.max(0, target.hp - (amount - armor))
+  target.hurtAt = game.time
+  target.attacker = source
+  if (target.hp) return
+  source.kills++
+  target.deaths++
+  target.returnAt = game.time + respawnDelay(target.deaths)
+  target.flight = target.launchAt = null
+  target.speed = 0
+  target.route = []
+  game.events.push({type: 'kill', source, target, weapon})
+  if (target === game.player) {
+    game.spectator = {
+      pos: target.pos.clone().add(vec(0, 3.8, 0)), velocity: vec(),
+      yaw: target.yaw, pitch: 0.32
+    }
+  }
+}
+
+function damageFort(game, source, team, amount, weapon) {
+  if (team == null || team === source.team || game.winner !== null) return
+  const fort = game.bases[team]
+  // The strike that breaks the net cannot also damage the bunker.
+  if (fort.net > 0) {
+    if (weapon === 'grenade' || weapon === 'rifle') {
+      fort.net = weapon === 'grenade' ? 0 : Math.max(0, fort.net - amount)
+      fort.hurtAt = game.time
+      if (!fort.net) {
+        fort.brokenAt = game.time
+        game.events.push({type:'breach', team})
+      }
+    } else if (source === game.player) {
+      if (weapon === 'fpv' && game.replay) game.replay.intercepted = true
+      else game.notice = 'Сетку пробьёт АК-12 или граната'
+    }
+    return
+  }
+  // A remote strike can soften a fort, but a ground push must finish it.
+  const close = game.units.some(u => u.team === source.team && u.hp && distance(u.pos, fort.pos) <= siegeRange)
+  const floor = close ? 0 : remoteFloor
+  amount = Math.max(0, Math.min(amount, fort.hp - floor))
+  if (!amount) return
+  fort.hp -= amount
+  fort.hurtAt = game.time
+  source.damage += amount
+  if (!fort.hp) {
+    game.winner = source.team
+    game.events.push({type: 'destroy', point: fort.pos})
+  }
+}
+
+export function reload(game, actor) {
+  const gun = guns[actor.weapon]
+  if (!canAct(game, actor) || actor.reloadAt || actor.ammo[actor.weapon] === gun.size) return
+  actor.reloadAt = game.time + gun.reload
+  game.events.push({type: 'reload', actor, seconds: gun.reload})
+}
+
+export function fire(game, actor, target, aimed = false) {
+  if (!canAct(game, actor) || actor.reloadAt || actor.fireAt > game.time || actor.sprint) return
+  const gun = guns[actor.weapon]
+  if (!actor.ammo[actor.weapon]) return reload(game, actor)
+  actor.shieldUntil = 0
+  actor.shotAt = game.time
+  actor.fireAt = game.time + gun.interval
+  actor.ammo[actor.weapon]--
+  const from = actor.pos.clone().add(vec(0, actor.crouch ? 0.98 : 1.37, 0))
+  const spread = actor === game.player ? scatter(actor.weapon, {...actor, aimed}) : actor.spread
+  const {climb, most} = accuracy[actor.weapon]
+  actor.bloom = Math.min(most, actor.bloom + climb)
+  const hit = shot(attackSurfaces(game, actor), from, target, enemies(game, actor), spread, game.random, gun.range)
+  game.events.push({type: 'shot', actor, from, aimed, target: target.clone(), ...hit})
+  if (hit.victim) hurt(game, actor, hit.victim, gun.damage, actor.weapon)
+  if (hit.base === 1 - actor.team) {
+    if (distance(actor.pos, game.bases[hit.base].pos) <= siegeRange) {
+      damageFort(game, actor, hit.base, gun.damage, actor.weapon)
+    } else if (actor === game.player) game.notice = 'Подойдите к опорнику на 15 м'
+  }
+  if (!actor.ammo[actor.weapon]) reload(game, actor)
+  return hit
+}
+
+export function explode(game, actor, point, kind) {
+  const fpv = kind === 'fpv'
+  const radius = fpv ? 5.6 : 4.7
+  const power = fpv ? 210 : 160
+  game.events.push({type: 'blast', point, kind})
+  for (const victim of enemies(game, actor)) {
+    const center = bodyPoint(victim)
+    const d = center.distanceTo(point)
+    if (d >= radius || game.nav.blocked(point, center)) continue
+    hurt(game, actor, victim, Math.round(power * Math.min(1, (radius - d) / (radius * 0.78))), kind)
+  }
+  const fort = game.bases[1 - actor.team]
+  const wall = attackSurfaces(game, actor).firstHit(point, fort.pos)
+  if (wall?.base === fort.team && wall.t * point.distanceTo(fort.pos) < radius * 0.7) {
+    damageFort(game, actor, fort.team, fpv ? 370 : 185, kind)
+  }
+}
+
+export function heal(game, actor) {
+  if (!canAct(game, actor) || actor.role !== 'fox' || actor.healAt > game.time) return false
+  let healed = false
+  for (const ally of game.units) {
+    if (!ally.hp || ally.team !== actor.team || distance(actor.pos, ally.pos) > healRadius) continue
+    if (ally.hp === roles[ally.role].health || game.nav.blocked(bodyPoint(actor), bodyPoint(ally))) continue
+    ally.hp = Math.min(roles[ally.role].health, ally.hp + healing)
+    ally.healedAt = game.time
+    healed = true
+  }
+  if (healed) {
+    actor.healAt = game.time + healCooldown
+    game.events.push({type: 'heal', actor})
+  } else if (actor === game.player) game.notice = 'Рядом нет раненых'
+  return healed
+}
+
+export function placeMine(game, actor) {
+  if (!canAct(game, actor) || actor.role !== 'heavy' || !actor.mines || game.time < actor.useAt) return
+  const pos = actor.pos.clone().setY(0)
+  if (game.mines.some(m => distance(m.pos, pos) < 1.8)) return
+  actor.mines--
+  actor.useAt = game.time + 0.75
+  game.mines.push({actor, pos, armed: game.time + 1, expires: game.time + 75})
+  if (actor === game.player) game.notice = 'Мина установлена'
+}
+
+export function throwGrenade(game, actor, point) {
+  if (!canAct(game, actor) || actor.role !== 'heavy' || !actor.grenades || game.time < actor.useAt) return
+  actor.grenades--
+  actor.useAt = game.time + 1.2
+  // The arm swings first, then the grenade leaves the hand.
+  actor.look = bearing(actor.pos, point)
+  actor.lookUntil = game.time + throwTime + 0.3
+  const release = game.time + throwTime
+  const flight = arc(throwPoint(actor), point).time
+  game.grenades.push({actor, pos: throwPoint(actor), goal: point.clone(), velocity: null, release, fuse: release + flight + 0.5})
+  game.events.push({type: 'throw', actor, seconds: throwTime})
+}
+
+const throwTime = 0.42
+const gravity = 9.8
+export function throwPoint(actor) {
+  return actor.pos.clone().add(vec(0, actor.crouch ? 1.3 : 1.8, 0)).addScaledVector(forward(actor.yaw), 0.2)
+}
+
+// The arc that ends at the chosen spot, no further than 17 m.
+export function arc(from, goal) {
+  const flat = vec(goal.x - from.x, 0, goal.z - from.z).clampLength(0, 17)
+  const time = Math.max(0.55, Math.min(1.1, flat.length() / 15))
+  const velocity = flat.divideScalar(time)
+  velocity.y = (0.12 - from.y) / time + gravity * time / 2
+  return {velocity, time, gravity}
+}
+
+export function updateExplosives(game, dt) {
+  game.mines = game.mines.filter(m => {
+    if (game.time >= m.expires) return false
+    if (game.time < m.armed || !enemies(game, m.actor).some(u => distance(u.pos, m.pos) < 1.75)) return true
+    explode(game, m.actor, m.pos.clone().add(vec(0, 0.3, 0)), 'mine')
+    return false
+  })
+  game.grenades = game.grenades.filter(g => {
+    if (!g.velocity) {
+      g.pos.copy(throwPoint(g.actor))
+      if (game.time < g.release) return true
+      // A thrower who falls drops the grenade at his feet.
+      g.velocity = g.actor.hp ? arc(g.pos, g.goal).velocity : vec()
+    }
+    g.velocity.y -= gravity * dt
+    const next = g.pos.clone().addScaledVector(g.velocity, dt)
+    if (game.nav.blocked(g.pos, next, 0.07)) {
+      // off a wall, or down onto a roof
+      const flat = next.clone().setY(g.pos.y)
+      if (game.nav.blocked(g.pos, flat, 0.07)) {
+        g.velocity.x *= -0.3
+        g.velocity.z *= -0.3
+      } else g.velocity.set(g.velocity.x * 0.12, Math.abs(g.velocity.y) * 0.35, g.velocity.z * 0.12)
+    } else g.pos.copy(next)
+    if (g.pos.y < 0.12) {
+      g.pos.y = 0.12
+      g.velocity.set(g.velocity.x * 0.12, Math.abs(g.velocity.y) * 0.35, g.velocity.z * 0.12)
+    }
+    if (game.time < g.fuse) return true
+    explode(game, g.actor, g.pos, 'grenade')
+    return false
+  })
+}
