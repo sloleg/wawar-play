@@ -170,7 +170,7 @@ export function buildModels(scene, gpu, game, places = forts) {
   function update(match, now, frame, hidePlayer, collapse, goal) {
     preview(match.player, goal, match.nav)
     for (const base of match.bases) {
-      const t = base.hp ? 0 : clamp(collapse * 1.25, 0, 1)
+      const t = base.hp ? 0 : clamp((base.fallAt == null ? collapse : now - base.fallAt) * 1.25, 0, 1)
       const model = bases[base.team]
       const drop = base.net ? 0 : clamp((match.time - base.brokenAt) / 0.42, 0, 1)
       model.net.visible = drop < 1

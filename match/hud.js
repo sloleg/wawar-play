@@ -89,9 +89,9 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1, 
     ctx.fillStyle = teams[1].color
     ctx.fillText('СЕВЕР · ' + Math.round(distance(origin, base.pos)) + ' м', x, y - 18)
     // The net has to go first, so the label says whether it still stands.
-    ctx.fillStyle = base.net ? '#f1e7d2' : '#eda330'
+    ctx.fillStyle = base.net || !base.hp ? '#f1e7d2' : '#eda330'
     ctx.font = '700 10px Inter'
-    ctx.fillText(base.net ? 'ПОД СЕТКОЙ' : 'СЕТКА СБИТА', x, y - 5)
+    ctx.fillText(!base.hp ? 'РАЗРУШЕН' : base.net ? 'ПОД СЕТКОЙ' : 'СЕТКА СБИТА', x, y - 5)
     ctx.font = '700 12px Inter'
     if (base.net) {
       ctx.shadowBlur = 0

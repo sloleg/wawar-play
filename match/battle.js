@@ -5,7 +5,7 @@ import {roles, pace, recovery, matchTime, squad, teams, guns, forts, fortHealth,
 import {fire, heal, reload, placeMine, throwGrenade, updateExplosives} from './combat.js'
 import {fly, launch, updateFlight} from './flight.js'
 import {updateBot} from './ai.js'
-import {createFront, updateFront} from './front.js'
+import {createFront, returns, updateFront} from './front.js'
 
 // While the player waits to return, another role may be chosen for the next life.
 export function chooseRole(game, role) {
@@ -230,7 +230,7 @@ export function advance(game, input, dt) {
     if (game.time > actor.fireAt + 0.04) actor.bloom *= Math.exp(-5 * dt)
     if (!actor.hp) {
       actor.act = null
-      if (game.time >= actor.returnAt) spawn(game, actor)
+      if (game.time >= actor.returnAt && returns(game, actor.team)) spawn(game, actor)
       continue
     }
     if (actor.reloadAt && actor.reloadAt <= game.time) {
@@ -249,7 +249,7 @@ export function advance(game, input, dt) {
     if (game.winner !== null || game.replay) return
   }
   updateExplosives(game, dt)
-  // A stronghold that fell in this step has already decided the battle.
+  // In a storm a stronghold that fell in this step has already decided the battle.
   if (game.winner !== null) return
   if (game.front) updateFront(game, dt)
   else if (game.time >= matchTime) game.winner = leader(game)

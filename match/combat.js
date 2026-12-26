@@ -32,6 +32,7 @@ export function hurt(game, source, target, amount, weapon, part, blast) {
 function damageFort(game, source, team, amount, weapon) {
   if (team == null || team === source.team || game.winner !== null) return
   const fort = game.bases[team]
+  if (!fort.hp) return
   // The strike that breaks the net cannot also damage the bunker.
   if (fort.net > 0) {
     if (weapon === 'grenade' || weapon === 'rifle') {
@@ -53,7 +54,9 @@ function damageFort(game, source, team, amount, weapon) {
   source.damage += amount
   if (weapon === 'fpv' && amount > 0) game.events.push({type: 'fortHit', team, source, weapon, amount})
   if (!fort.hp) {
-    game.winner = source.team
+    // With points to hold the team fights on, only nobody returns any more.
+    if (!game.front) game.winner = source.team
+    if (game.replay) game.replay.destroyed = team
     game.events.push({type: 'destroy', team, source, point: fort.pos})
   }
 }

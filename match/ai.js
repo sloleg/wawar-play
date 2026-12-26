@@ -75,7 +75,7 @@ function plan(game, bot) {
   const d = distance(bot.pos, goal.pos)
   const canBreach = bot.weapon === 'rifle' || bot.grenades > 0
   const siege = goal.net ? canBreach : !foe || bot.armor > 0
-  if (d < 13 && siege && game.nav.firstHit(bodyPoint(bot), goal.pos)?.base === goal.team) {
+  if (d < 13 && goal.hp && siege && game.nav.firstHit(bodyPoint(bot), goal.pos)?.base === goal.team) {
     bot.stance = 'siege'
     bot.route = []
     if (bot.grenades) throwGrenade(game, bot, goal.pos)
@@ -108,7 +108,7 @@ function plan(game, bot) {
   // With points to hold only the nearest one leaves the line.
   const away = distance(bot.pos, home.pos)
   const free = game.front ? !allies.some(u => u !== game.player && !u.flight && !u.launchAt && distance(u.pos, home.pos) < away) : game.lanes
-  if (free && game.time - home.hurtAt < 8 && away < Math.min(d, 95)) {
+  if (free && home.hp && game.time - home.hurtAt < 8 && away < Math.min(d, 95)) {
     bot.stance = 'defend'
     return route(game, bot, home.pos)
   }
@@ -116,7 +116,7 @@ function plan(game, bot) {
   if (bot.role === 'pilot' && progress > 18 && bot.droneAt <= game.time) {
     // Committed flight plan to a fixed point. No tracking of moving targets.
     const contact = enemies(game, bot).find(u => u.spottedUntil > game.time)
-    const target = !goal.net ? goal.pos : contact?.spottedAt
+    const target = !goal.net && goal.hp ? goal.pos : contact?.spottedAt
     if (target) {
       launch(game, bot, bearing(bot.pos, target), target.clone())
       return

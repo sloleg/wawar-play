@@ -1,7 +1,8 @@
 import {distance, matchTime, vec} from './rules.js'
 
 // The Rubezh mode: three points in a line from the south to the north. Holding most of them
-// slowly fills the superiority of a team, and a destroyed stronghold still ends the battle at once.
+// slowly fills the superiority of a team. A team whose stronghold is destroyed fights on without
+// respawning: it can still win by the points and loses with its last soldier.
 export const front = {
   // Seconds one soldier needs to take a point, and two or more.
   alone: 10, together: 5,
@@ -9,7 +10,7 @@ export const front = {
   majority: 10, all: 5
 }
 export const modes = {
-  front: {title: 'Рубеж', brief: 'Удерживайте большинство точек или уничтожьте вражеский опорник.'},
+  front: {title: 'Рубеж', brief: 'Удерживайте большинство точек. Разрушьте опорник врага, и его бойцы перестанут возрождаться.'},
   storm: {title: 'Штурм', brief: 'Сбейте сетку автоматом или гранатой и разрушьте северный опорник.'}
 }
 // The value of game.winner after a draw. null means that the battle goes on.
@@ -36,6 +37,10 @@ export function border({points}, team) {
 }
 export const inside = (front, point, unit) => distance(point.pos, unit.pos) <= front.radius
 export const held = (front, team) => front.points.filter(p => p.owner === team).length
+
+// Whether the fallen of a team still come back.
+export const returns = (game, team) => !game.front || game.bases[team].hp > 0
+export const alive = (game, team) => game.units.filter(u => u.team === team && u.hp).length
 
 function capture(game, dt) {
   const {points} = game.front, full = []
@@ -88,7 +93,13 @@ export function updateFront(game, dt) {
       return
     }
   }
-  if (game.time < matchTime) return
+  const out = [0, 1].filter(team => !returns(game, team) && !alive(game, team))
+  if (out.length === 1) {
+    game.winner = 1 - out[0]
+    return
+  }
+  // With nobody left on either side the rules of the last minute decide.
+  if (game.time < matchTime && !out.length) return
   const [a, b] = game.bases
   const lead = [score[0] - score[1], a.hp / a.full - b.hp / b.full].find(d => Math.abs(d) > 1e-6)
   game.winner = lead ? lead > 0 ? 0 : 1 : draw
@@ -100,10 +111,12 @@ export function errand(game, bot) {
   const {radius} = game.front, goal = objective(game.front, bot.team), own = border(game.front, bot.team)
   const squad = game.units.filter(u => u.team === bot.team && u !== game.player)
   const raiders = [squad.find(u => u.role === 'heavy'), ...squad.filter(u => u.role === 'assault').slice(2)]
-  if (raiders.includes(bot)) return null
+  // With a stronghold gone the points decide, and every rifle is needed there.
+  const last = !returns(game, 0) || !returns(game, 1)
+  if (raiders.includes(bot) && !last) return null
   const alarm = own && (own.by !== null || own.contested)
   const point = bot.role === 'pilot' ? own ?? goal
-    : alarm && (!goal || distance(bot.pos, own.pos) < distance(bot.pos, goal.pos)) ? own : goal
+    : alarm && (!goal || distance(bot.pos, own.pos) < distance(bot.pos, goal.pos)) ? own : goal ?? (last ? own : null)
   if (!point) return null
   // Everyone has a place of his own in the zone and changes it from time to time.
   const a = bot.id * 2.4 + Math.floor(game.time / 9 + bot.id * 0.3) * 1.3

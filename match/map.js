@@ -65,7 +65,7 @@ export function tacticalMap(world) {
     }
     for (const base of game.bases) {
       const {x,z} = base.pos
-      c.fillStyle = teams[base.team].color
+      c.fillStyle = base.hp ? teams[base.team].color : '#77736b'
       c.save()
       c.translate(x, z)
       c.scale(k * turned, k * turned)

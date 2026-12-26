@@ -4,7 +4,7 @@ import {updateSignal} from '../transmission.js'
 import {roles, guns, teams, matchTime, netHealth, distance} from './rules.js'
 import {tacticalMap} from './map.js'
 import {maps} from './worlds.js'
-import {draw, front, held, inside, modes, objective} from './front.js'
+import {alive, draw, front, held, inside, modes, objective, returns} from './front.js'
 
 export const $ = id => document.getElementById(id)
 const svg = name => '<svg><use href="#' + name + '"/></svg>'
@@ -35,13 +35,16 @@ const badge = id => '<img alt="" src="medal-' + id + '.webp">'
 const ranks = ['Бронза', 'Серебро', 'Золото']
 const share = (game, team) => Math.floor(game.front.score[team]) + '%'
 
-// Why a battle for the points is over while both strongholds stand.
+// Why a battle for the points is over.
 function outcome(g) {
   const {score} = g.front, by = g.winner
   if (by !== draw && score[by] >= 100) return (by ? 'Север' : 'Юг') + ' набрал 100% превосходства за ' + clock(g.time)
+  if (by !== draw && !returns(g, 1 - by) && !alive(g, 1 - by)) {
+    return (by ? 'Южный' : 'Северный') + ' опорник разрушен, у ' + (by ? 'Юга' : 'Севера') + ' не осталось бойцов. Бой длился ' + clock(g.time)
+  }
   const tail = by === draw ? 'Превосходство и прочность опорников равны' : 'Превосходство: Юг ' + share(g, 0) + ', Север ' + share(g, 1) +
     (Math.abs(score[0] - score[1]) > 1e-6 ? '' : '. Прочность опорников: Юг ' + strength(g, 0) + ', Север ' + strength(g, 1))
-  return 'Время вышло. ' + tail
+  return (g.time < matchTime ? 'Бойцов не осталось ни у кого. ' : 'Время вышло. ') + tail
 }
 
 const sides = ['south', 'north']
@@ -249,10 +252,10 @@ export function makeUI(world, rig, start) {
     const goal = g.front ? '<p>Точки A, B и C берутся по порядку: доступна только первая чужая от вашей стороны. Один боец берёт точку за ' + front.alone +
       ' секунд, двое и больше — за ' + front.together + '. Две точки дают победу за ' + front.majority + ' минут, все три — за ' + front.all + '.</p>' : ''
     const brief = goal + '<p>Сбейте сетку у северного опорника. Нужно восемь попаданий из АК-12 с расстояния до ' + guns.rifle.range + ' м или взрыв гранаты рядом с сеткой.</p>' +
-      '<p>После этого стреляйте по опорнику или направьте к нему FPV: дрон наносит основной урон. ' + (g.front ? 'Разрушенный опорник сразу решает бой. Через 15 минут побеждает тот, у кого больше превосходства.' :
+      '<p>После этого стреляйте по опорнику или направьте к нему FPV: дрон наносит основной урон. ' + (g.front ? 'Команда без опорника больше не возрождается: она ещё может победить по точкам, но проигрывает, когда падёт последний боец. Через 15 минут побеждает тот, у кого больше превосходства.' :
         'Бой длится до 15 минут, потом побеждает тот, чей опорник целее.') + '</p><p>Дальность пистолета — ' + guns.pistol.range + ' м, автомата — ' + guns.rifle.range + ' м.</p>'
     if (result) {
-      $('content').innerHTML = '<p>' + (g.front && g.bases.every(b => b.hp) ? outcome(g) : g.bases[1 - g.winner].hp ? 'Время вышло. Прочность опорников: Юг ' + strength(g, 0) + ', Север ' + strength(g, 1) : (g.winner ? 'Южный' : 'Северный') + ' опорник разрушен за ' + clock(g.time)) + '.</p>' + summary(book) + standings(g)
+      $('content').innerHTML = '<p>' + (g.front ? outcome(g) : g.bases[1 - g.winner].hp ? 'Время вышло. Прочность опорников: Юг ' + strength(g, 0) + ', Север ' + strength(g, 1) : (g.winner ? 'Южный' : 'Северный') + ' опорник разрушен за ' + clock(g.time)) + '.</p>' + summary(book) + standings(g)
     } else if (type === 'map') {
       $('content').innerHTML = (goal || brief) + '<canvas id="big" width="720" height="720"></canvas>'
       map($('big'), g, rig.controller(g), true)
@@ -301,6 +304,9 @@ export function makeUI(world, rig, start) {
       const all = held(ui.game.front, e.team) === 3 ? ' · Все точки' : ''
       ui.game.notice = 'Точка ' + e.point.name + (e.team ? ' у Севера' : ' наша') + all
     }
+    if (e.type === 'destroy' && ui.game.front) {
+      ui.game.notice = e.team ? 'Опорник Севера разрушен · Враг больше не возрождается' : 'Наш опорник разрушен · Возрождения больше нет'
+    }
     if (e.type === 'breach') ui.game.notice = e.team ? 'Сетка сбита · Опорник открыт для FPV' : 'Наша сетка разрушена'
     if (e.type === 'kill') {
       feed.unshift({at: ui.game.time, text: teamName(e.source) + '<span>' + labels[e.weapon] + '</span>' + teamName(e.target)})
@@ -332,7 +338,8 @@ export function makeUI(world, rig, start) {
     if (t - g.bases[1].hurtAt < 0.2 && t > noticeUntil && !g.notice) {
       g.notice = g.bases[1].net ? 'Сетка повреждена' : 'Северный опорник повреждён'
     }
-    if (g.notice) {
+    // What a flight has done is told after its replay.
+    if (g.notice && !g.replay) {
       $('notice').textContent = g.notice
       noticeUntil = t + 2.2
       g.notice = null
@@ -361,7 +368,7 @@ export function makeUI(world, rig, start) {
         el.querySelector('b').textContent = percent
         el.style.setProperty('--hp', percent)
         const net = Math.ceil(100 * g.bases[i].net / netHealth)
-        el.querySelector('small em').textContent = net ? 'Под сеткой' : 'Сетка сбита'
+        el.querySelector('small em').textContent = !returns(g, i) ? 'Бойцов: ' + alive(g, i) : net ? 'Под сеткой' : 'Сетка сбита'
         el.querySelector('small span').textContent = net ? net + '%' : ''
         el.style.setProperty('--net', net + '%')
         el.classList.toggle('breached', !net)
@@ -375,15 +382,16 @@ export function makeUI(world, rig, start) {
     $('ground').hidden = !!air
     $('air').hidden = !air
     $('trigger').hidden = !!g.spectator
-    $('kits').hidden = !g.spectator
-    if (g.spectator) {
+    const back = returns(g, p.team)
+    $('kits').hidden = !g.spectator || !back
+    if (g.spectator && back) {
       const next = p.nextRole ?? p.role
       markup($('kits'), '<b>Кем вернуться в бой?</b>' + Object.entries(roles).map(([key, role], i) =>
         '<button data-role="' + key + '" aria-pressed="' + (key === next) + '"><small>' + (i + 1) + '</small>' + icons[role.icon] +
         '<strong>' + role.title + '</strong></button>').join(''))
     }
     if (air) {
-      if (g.spectator) $('telemetry').textContent = 'Возрождение · ' + Math.ceil(p.returnAt - t) + ' с  /  ' + air.pos.y.toFixed(1) + ' м'
+      if (g.spectator) $('telemetry').textContent = (back ? 'Возрождение · ' + Math.ceil(p.returnAt - t) + ' с' : 'Опорник разрушен · Вы наблюдаете') + '  /  ' + air.pos.y.toFixed(1) + ' м'
       if (g.spectator) $('guide').textContent = mobile ? 'Стик · ± высота · Наблюдение' : 'WASD · R / F высота · Наблюдение'
       else if (p.flight.landed) $('guide').textContent = mobile ? '+ Взлёт · Прицел — подрыв' : 'R Взлёт · ЛКМ Подрыв'
       else $('guide').textContent = mobile ? 'Стик · + Взлёт · − Посадка' : 'WASD · R Подъём · F Снижение и посадка · ЛКМ Подрыв'
@@ -407,7 +415,7 @@ export function makeUI(world, rig, start) {
     }
     const siege = g.bases[1].net ? 'Сбейте сетку · АК-12 или граната' : p.role === 'pilot' ? 'Сетка сбита · Бейте дроном' : 'Сетка сбита · Прикройте оператора'
     const hint = p.launchAt ? 'Открываем кейс…' : p.throwing ? 'ЛКМ · Бросить гранату' :
-      distance(p.pos, g.bases[1].pos) <= 25 ? siege : g.front && standing(g) || 'ПКМ  Прицел　 ЛКМ  Огонь　 Tab  Счёт　 H  Помощь'
+      distance(p.pos, g.bases[1].pos) <= 25 && g.bases[1].hp ? siege : g.front && standing(g) || 'ПКМ  Прицел　 ЛКМ  Огонь　 Tab  Счёт　 H  Помощь'
     if ($('hint').textContent !== hint) $('hint').textContent = hint
   }
   $('scores').onclick = () => score(true)

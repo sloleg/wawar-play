@@ -179,7 +179,7 @@ function fires(game) {
   const list = []
   for (const base of game.bases) {
     const left = base.hp / base.full
-    if (left >= 0.6 || game.replay && !base.hp && !game.replay.shown) continue
+    if (left >= 0.6 || game.replay?.destroyed === base.team && !game.replay.shown) continue
     const top = models.bases[base.team].smokeAt ?? base.pos
     list.push({x: top.x, y: top.y, z: top.z, smoke: 1 - left / 0.6, fire: left < 0.3 ? 1 - left / 0.3 : 0, lit: left < 0.3})
   }
@@ -267,9 +267,11 @@ function frame(timestamp) {
   const snapshot = replay && replayFrame(replay)
   if (replay && !snapshot && !replay.shown) {
     replay.shown = true
-    if (game.bases.every(b => b.hp)) burst(replay.point, 'fpv')
+    if (replay.destroyed == null) burst(replay.point, 'fpv')
     else collapse(replay.point)
   }
+  // The battle may go on after a stronghold is gone, so each has a clock of its own.
+  if (!replay) for (const base of game.bases) if (!base.hp) base.fallAt ??= now
   if (!replay && game.winner !== null) finishAt ??= now
   if (climb > 0.00005) {
     const back = climb * (1 - Math.exp(-dt * 7))
