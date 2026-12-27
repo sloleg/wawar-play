@@ -381,6 +381,12 @@ dd{color:var(--gold);text-align:right;margin:0}
 #kits .drop span{display:block;font-size:11px;color:#fffc;white-space:nowrap}
 #kits .drop.fight span{color:#e37356}
 #kits .drop:disabled{opacity:.4}
+/* The fallen player picks a point on the map itself. */
+#hud.choosing{--map-size:min(50vh,24vw);--map-label:0px}
+@media(max-width:700px){#hud.choosing{--map-size:21vw}}
+@media(max-width:620px) and (orientation:portrait){#hud.choosing{--map-size:40vw}}
+#hud.choosing #map{border-color:var(--gold)}
+#hud.choosing #map span{display:none}
 @media(pointer:coarse){#kits small{display:none}}
 @media(max-width:900px),(max-height:540px){
  #kits{gap:4px;padding:6px}
@@ -415,4 +421,47 @@ dd{color:var(--gold);text-align:right;margin:0}
  #hud:has(#front:not([hidden])) #telemetry{top:calc(var(--edge) + 94px)}
  #hud:has(#front:not([hidden])) #awards{top:calc(var(--edge) + 94px)}
  #hud:has(#front:not([hidden])):has(#air:not([hidden])) #awards{top:calc(var(--edge) + 138px)}
+}
+
+/* The room browser reuses the lobby palette and fits a portrait phone. */
+#online{display:flex;align-items:center;gap:7px;padding:6px 12px;color:var(--blue);border-color:#a0cecc80;background:#0a1c21e0;font:700 14px Os;letter-spacing:.06em;text-transform:uppercase}
+#online:hover{border-color:var(--blue);background:#19383e}
+#online svg{width:18px;height:18px}
+#battles{width:min(720px,94vw);max-width:96vw;max-height:92dvh;overflow:auto;touch-action:pan-y;padding:clamp(14px,3vw,30px);color:inherit;background:#10181dfc;border:var(--line);border-radius:8px;box-shadow:0 12px 64px #0009}
+#battles::backdrop{background:#030608c9}
+#battleTitle{margin:.16em 0 0;font:700 clamp(26px,4.4vw,36px) Os;text-transform:uppercase}
+#backToLobby{align-self:flex-start;padding:4px 11px;background:transparent;font-size:22px}
+.callsign{display:flex;gap:16px;margin:18px 0 12px}
+#battles label{display:block;color:#bbc8c9;font-weight:700;font-size:12px}
+.callsign label{flex:1;min-width:0}
+#battles :is(input,select){background:#080e12;color:#f1e7d2;border:var(--line);padding:10px;font:14px Inter;border-radius:4px;width:100%;margin-top:5px;user-select:text}
+#connection{font-size:13px;margin:12px 0;color:var(--blue);line-height:1.45}
+#battles table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#battles :is(td,th){border-bottom:var(--line);padding:10px 6px;text-align:center;white-space:nowrap}
+#battles th{font-size:12px;color:#b8c2c5}
+#battles :is(td,th):first-child{padding-left:0;text-align:left;white-space:normal}
+#battles td:last-child{text-align:right;padding-right:0}
+#battles td strong{display:block;font:700 18px Os}
+#battles td small{display:block;color:#b8c2c5;margin-top:3px}
+#battles td button{background:var(--gold);color:#171410;padding:8px 14px}
+#battles td button:hover{background:#ffcf80}
+#battles td button:disabled{background:#29343a;color:#c0c6c8;cursor:default}
+#battles .roomHelp{margin:18px 0;color:#bdc6c9;font-size:13px;line-height:1.5}
+#connectionSettings summary{cursor:pointer;color:var(--blue);font-size:13px}
+#connectionSettings label{margin-top:12px}
+#connectionSettings #endpoint{width:calc(100% - 155px)}
+#reconnect{margin-left:4px}
+#status .base.self strong{color:inherit;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:540px){
+ #battles{font-size:12px}
+ #battles :is(td,th){padding:8px 3px}
+ #battles th,#battles td small{font-size:10px}
+ #battles td strong{font-size:15px}
+ #battles td button{padding:7px 8px}
+ #battles :is(input,select){font-size:16px;padding:7px}
+ #battles :is(td,th):nth-child(2){display:none}
+ #connectionSettings #endpoint{width:100%;margin-bottom:6px}
+ #reconnect{margin:0}
+ .mode{gap:7px;font-size:10px}
+ #online{font-size:12px;padding:4px 8px}
 }

@@ -50,8 +50,9 @@ Fab Standard License (https://www.fab.com): Sousinho Games - контейнер�
 Poly Haven, CC0: трава, валуны, камни, пень, сухие ветки. Декали и знаки сгенерированы ChatGPT.
 Музыка в меню: "Remember this shadow", Komiku (Loyalty Freak Music), CC0 1.0, https://opengameart.org/content/remember-this-shadow. Громкость снижена, файл пережат.
 
-Rifle shots: The Free Firearm Sound Library, CC0 (https://opengameart.org/content/the-free-firearm-sound-library), cut.
 Reload sounds: Gun reload sounds, CC0 (https://opengameart.org/content/gun-reload-sounds), cut.
+Rifle and pistol shots, reloads of both: Snake's Authentic Gun Sounds and Snake's SECOND Authentic Gun Sounds Pack by SnakeF8, CC0 by the word of the author (https://f8studios.itch.io/snakes-second-authentic-gun-sounds-pack), cut and levelled.
+Rounds striking a body or a head and whistling past, CC0, cut: "VisceralBulletImpacts.wav" by u1769092 (https://freesound.org/s/423301/); "body_hit.wav" by insanity54 (https://freesound.org/s/276600/); "BODY FALL - V HVY - DIRT" by leonelmail (https://freesound.org/s/504626/).
 
 HUD icons: the Sosnovka UI kit of this project; pistol, first-aid kit, armour, net, mute, statistics and full screen were drawn by Codex to match.
 Ground, roads, plaster, roofs and gates: redrawn by Codex for this project after the earlier pictures.
@@ -70,4 +71,5 @@ Crickets: "Crickets Ambient Noise" by Wolfgang_, CC0 (https://opengameart.org/co
 Soldiers of both teams: based on "Soldier Full Tactical Gear (lowpoly, game ready)" (https://sketchfab.com/3d-models/soldier-full-tactical-gear-lowpolygameready-850593a8c7114c188395ba1849a66eb9) by DanlyVostok (https://sketchfab.com/1799danly), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Changes: three levels of detail, pieces of gear chosen for each class, recoloured cloth, arm bands, plain helmet patches, repacked textures.
 Soldier motions: walk and run from Adobe Mixamo (https://www.mixamo.com/), retargeted and changed. Climbing and vaulting: PARC dataset by Michael Xu et al. (https://huggingface.co/datasets/mxucg/PARC, https://github.com/mshoe/PARC, https://arxiv.org/abs/2505.04002), MIT licence, retargeted and changed.
 
+FPV drone: a model by the author of this project, simplified.
 FPV goggles of the drone pilot: a model made with Tripo AI, simplified. Its page and licence are not recorded yet.
