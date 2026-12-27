@@ -1,5 +1,5 @@
 import {bodyPoint} from '../aim.js'
-import {bearing, distance, enemies, pace, vec} from './rules.js'
+import {bearing, distance, enemies, pace, targets, vec} from './rules.js'
 import {fire, heal, placeMine, throwGrenade} from './combat.js'
 import {launch, updateFlight} from './flight.js'
 import {border, errand, returns} from './front.js'
@@ -26,6 +26,11 @@ function perceive(game, bot) {
     if (best !== bot.target) bot.burstAt = game.time + 0.42 + game.random() * 0.4
   }
   bot.target = best
+  // With nobody on the ground to fight he shoots at a drone that comes near.
+  const up = best ? null : targets(game, bot).filter(t => t.drone && eye.distanceTo(t.pos) < 20 && !game.nav.blocked(eye, t.pos))
+    .sort((a, b) => eye.distanceTo(a.pos) - eye.distanceTo(b.pos))[0]?.owner ?? null
+  if (up && up !== bot.sky) bot.burstAt = game.time + 0.9 + game.random() * 0.4
+  bot.sky = up
 }
 
 function route(game, bot, destination) {
@@ -208,13 +213,14 @@ export function updateBot(game, bot, dt, move) {
   }
   const foe = bot.target
   const siege = bot.stance === 'siege'
-  const aim = siege ? game.bases[1 - bot.team].pos : foe?.hp ? bodyPoint(foe) : null
+  const sky = !siege && !foe?.hp && bot.sky?.flight?.pos
+  const aim = siege ? game.bases[1 - bot.team].pos : foe?.hp ? bodyPoint(foe) : sky || null
   if (bot.route.length) {
     const p = bot.route[0]
     const dir = vec(p.x - bot.pos.x, 0, p.z - bot.pos.z)
     // Run between fights when there is a lot of ground to cover
     bot.sprint = !!game.lanes && !aim && !bot.crouch && bot.role !== 'heavy' && !(bot.memory?.until > game.time) && distance(p, bot.pos) > 1
-    const step = Math.min(dir.length(), (bot.crouch ? 1.65 : aim ? 2 : pace(bot.role, bot.sprint)) * dt)
+    const step = Math.min(dir.length(), (bot.crouch ? 1.65 : aim && !sky ? 2 : pace(bot.role, bot.sprint)) * dt)
     move(game, bot, dir.normalize(), step, dt)
     if (distance(p, bot.pos) < 0.12) bot.route.shift()
   } else {
@@ -226,7 +232,8 @@ export function updateBot(game, bot, dt, move) {
   if (siege && game.bases[1-bot.team].net && bot.weapon !== 'rifle') return
   if (game.time < bot.useAt || game.time < bot.burstAt || bot.reloadAt || game.time < bot.fireAt) return
   if (!siege && game.nav.blocked(bodyPoint(bot), aim)) return
-  bot.spread = siege ? 0.025 : 0.025 + (bot.speed ? 0.007 : 0)
+  // A small thing in flight is harder to hit.
+  bot.spread = sky ? 0.1 : siege ? 0.025 : 0.025 + (bot.speed ? 0.007 : 0)
   fire(game, bot, aim)
   if (--bot.burst <= 0) {
     bot.burst = bot.weapon === 'rifle' ? 3 : 2

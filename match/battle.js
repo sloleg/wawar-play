@@ -29,7 +29,7 @@ function spawn(game, unit, first = false) {
     throwing: false, aimed: false, crouch: false, sprint: false, flight: null, launchAt: null, returnAt: 0,
     target: null, memory: null, attacker: null, stance: 'advance', route: [],
     runAt: 0, shotAt: -10, hurtAt: -10, healedAt: -10, spottedUntil: 0,
-    scanAt: game.time, planAt: 0, burstAt: 0, burst: 2, coverAt: 0, mineAt: 0, nest: null, flank: unit.id % 2 ? 1 : -1
+    scanAt: game.time, planAt: 0, burstAt: 0, burst: 2, coverAt: 0, mineAt: 0, nest: null, sky: null, flank: unit.id % 2 ? 1 : -1
   })
   if (unit === game.player) {
     if (!first && unit.zone && zone.id !== unit.zone) {

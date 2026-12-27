@@ -34,7 +34,7 @@ export async function loadProps(mobile){
  const load=(file,flip,color,set)=>jobs.push(loader.loadAsync(file).then(t=>{t.flipY=flip;t.wrapS=t.wrapT=flip?T.ClampToEdgeWrapping:T.RepeatWrapping;t.anisotropy=mobile?2:8;if(color)t.colorSpace=T.SRGBColorSpace;set(t)}))
  const pics=meta._pics;delete meta._pics
  for(const prop of Object.values(meta))for(const q of prop.parts){
-  if(!mats.has(q.k)){const m=new T.MeshStandardMaterial({roughness:.86,metalness:0});m.name='prop-'+q.k;m.normalScale.set(.8,-.8);if(q.k==='bags')m.side=T.DoubleSide;mats.set(q.k,m);load(`ue-p-${q.k}.webp`,false,true,t=>m.map=t);if(!mobile)load(`ue-p-${q.k}-n.webp`,false,false,t=>m.normalMap=t)}
+  if(!mats.has(q.k)){const m=new T.MeshStandardMaterial({roughness:.86,metalness:0});m.name='prop-'+q.k;m.normalScale.set(.8,-.8);if(q.k==='bags')m.side=T.DoubleSide;mats.set(q.k,m);load(`ue-p-${q.k}.webp`,false,true,t=>m.map=t);if(!mobile)load(`ue-p-${q.k}-n.webp`,false,false,t=>m.normalMap=t);if(!mobile)load(`ue-p-${q.k}-orm.webp`,false,false,t=>{m.aoMap=m.roughnessMap=m.metalnessMap=t;m.roughness=m.metalness=1})}
   q.mat=mats.get(q.k);q.geo=shape(bin,q)
  }
  const decals={};for(const [k,ratio] of Object.entries(pics)){const sign=k.startsWith('sign')&&k!=='sign_mines',m=new T.MeshStandardMaterial({roughness:k==='gnd_puddle'?.08:.92,transparent:!sign,depthWrite:sign,side:sign?T.DoubleSide:T.FrontSide,polygonOffset:!sign,polygonOffsetFactor:-3,polygonOffsetUnits:-3});m.name=k;decals[k]={mat:m,ratio,geo:[]};load(`ue-d-${k}.webp`,true,true,t=>m.map=t)}

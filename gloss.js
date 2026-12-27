@@ -23,8 +23,10 @@ export function gloss(m,kind){
   s.fragmentShader='uniform vec3 glossRange;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
   #ifdef USE_MAP
    {vec3 paint=sampledDiffuseColor.rgb;
+    #ifndef USE_ROUGHNESSMAP
     float spot=glossRange.z>0.?smoothstep(.55,1.6,dot(paint,vec3(.3,.59,.11))/glossRange.z):smoothstep(.5,.78,paint.g/(paint.r+.001));
     roughnessFactor=mix(glossRange.x,glossRange.y,spot);
+    #endif
     // Small highlights far away would only glitter.
     roughnessFactor=mix(roughnessFactor,max(roughnessFactor,.87),smoothstep(14.,48.,length(vViewPosition)));}
   #endif`)
@@ -34,7 +36,7 @@ export function gloss(m,kind){
 // Everything on a finished map that is made of a known material.
 export function glossAll(root){
  root.traverse(o=>{for(const m of [].concat(o.material||[])){
-  if(m.name?.startsWith('rural-')){if(m.roughness>.8)gloss(m,m.name.slice(6))}
+  if(m.name?.startsWith('rural-')){if(m.roughness>.8||m.roughnessMap)gloss(m,m.name.slice(6))}
   else if(m.name?.startsWith('prop-'))gloss(m,m.name.startsWith('prop-container0')?'green':m.name.startsWith('prop-container1')?'red':'prop');
   else if(m.userData?.stuff)gloss(m,m.userData.stuff)
  }})

@@ -208,9 +208,9 @@ function event(game, e) {
     // The round needs time to get there, as in the mission.
     const flight = view.gpu ? from.distanceTo(e.point) / SPEED : 0
     if (e.blocked) {
-      const surface = e.victim ? 'hit' : e.base != null ? 'metal' : world.surface(e.point)
+      const surface = e.victim ? 'hit' : e.drone || e.base != null ? 'metal' : world.surface(e.point)
       effects.burst(e.point, surface, now + flight)
-      if (e.base == null && /concrete|wood|metal/.test(surface)) burnt?.hole(world.root, from, e.point, now + flight)
+      if (e.base == null && !e.drone && /concrete|wood|metal/.test(surface)) burnt?.hole(world.root, from, e.point, now + flight)
       sound.impact(rig.camera, e.point, surface, flight, e.actor === game.player)
       if (e.part === 'head' && e.actor === game.player) sound.helmet(rig.camera, e.point, flight)
     }
@@ -226,12 +226,18 @@ function event(game, e) {
     if (e.actor === game.player) {
       arrival = game.time + flight
       // A soldier who has just returned takes no damage, and the crosshair does not promise any.
-      if (e.victim && e.damage || e.base === 1) marks.push({at: arrival, head: e.part === 'head'})
+      if ((e.victim || e.drone) && e.damage || e.base === 1) marks.push({at: arrival, head: e.part === 'head'})
       if (e.damage) numbers.push({at: arrival, pos: e.point.clone(), value: e.damage, head: e.part === 'head', side: Math.random() - 0.5})
     }
   }
   if (e.type === 'throw') models.units[e.actor.id].toss?.(e.seconds)
   if (e.type === 'kill' && e.source === game.player) marks.push({at: Math.max(game.time, arrival), kill: true})
+  if (e.type === 'downed') {
+    const mine = e.source === game.player, wait = mine ? Math.max(0, arrival - game.time) : 0
+    effects.burst(e.point, 'drone', now + wait)
+    sound.blast(rig.camera, e.point, 'grenade', wait, world.nav)
+    if (mine) marks.push({at: game.time + wait, kill: true})
+  }
   if (e.type === 'reload') {
     models.units[e.actor.id].reload?.(e.seconds, e.empty)
     sound.reload(rig.camera, e.actor, e.seconds, e.empty)

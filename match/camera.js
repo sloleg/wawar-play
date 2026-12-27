@@ -1,7 +1,7 @@
 import {PerspectiveCamera, Line3} from '../three.js'
 import {sight} from '../aim.js'
 import {attitude} from '../fpv.js'
-import {attackSurfaces, clamp, enemies, forward, vec} from './rules.js'
+import {attackSurfaces, clamp, targets, forward, vec} from './rules.js'
 
 // Metres: how far the camera sits to the right of the head, and behind it when
 // aiming. The free view uses ground.range, which the mouse wheel changes.
@@ -128,7 +128,7 @@ export function makeCamera() {
     const p = game.player, fort = game.bases[1-p.team]
     // A cutaway behind the soldier must not catch the cursor ray.
     const behind = fort.net && game.nav.intersects(fort.cover, p.pos, camera.position, 0.3)
-    return sight(behind ? game.nav : attackSurfaces(game,p), camera, pixel, innerWidth, innerHeight, enemies(game,p), controller(game) === ground ? back : 0)
+    return sight(behind ? game.nav : attackSurfaces(game,p), camera, pixel, innerWidth, innerHeight, targets(game,p), controller(game) === ground ? back : 0)
   }
 
   return {camera, ground, controller, look, place, pick, clearView}

@@ -1,5 +1,6 @@
 import {scatter, shot, bodyPoint} from '../aim.js'
-import {aiming, attackSurfaces, bearing, distance, enemies, fortBlast, forward, guns, headshot, roles, healing, healRadius, healCooldown, playerRespawn, respawnDelay, vec, wound} from './rules.js'
+import {cancelFlight} from './flight.js'
+import {aiming, attackSurfaces, bearing, distance, droneHealth, enemies, fortBlast, forward, guns, headshot, roles, healing, healRadius, healCooldown, playerRespawn, respawnDelay, targets, vec, wound} from './rules.js'
 
 export function canAct(game, actor) {
   return game.winner === null && actor.hp > 0 && !actor.flight && !actor.launchAt
@@ -61,6 +62,19 @@ function damageFort(game, source, team, amount, weapon) {
   }
 }
 
+// A drone that is shot down falls apart in the air and harms nobody.
+function hurtDrone(game, source, owner, amount, weapon) {
+  const f = owner.flight
+  f.hp = (f.hp ?? droneHealth) - amount
+  if (f.hp > 0) {
+    if (owner === game.player) game.notice = 'По дрону попали'
+    return
+  }
+  if (owner === game.player) game.notice = 'Ваш дрон сбит'
+  game.events.push({type: 'downed', source, owner, weapon, point: f.pos.clone()})
+  cancelFlight(game, owner)
+}
+
 export function reload(game, actor) {
   const gun = guns[actor.weapon]
   if (!canAct(game, actor) || actor.reloadAt || actor.ammo[actor.weapon] === gun.size) return
@@ -83,10 +97,13 @@ export function fire(game, actor, target, aimed = false) {
   const spread = actor === game.player ? scatter(actor.weapon, {...actor, aimed}, aiming[actor.weapon]) : actor.spread
   const {climb, most} = aiming[actor.weapon]
   actor.bloom = Math.min(most, actor.bloom + climb)
-  const hit = shot(attackSurfaces(game, actor), from, target, enemies(game, actor), spread, game.random)
+  const hit = shot(attackSurfaces(game, actor), from, target, targets(game, actor), spread, game.random)
+  const drone = hit.victim?.drone ? hit.victim.owner : null
+  if (drone) hit.victim = null
   const flown = from.distanceTo(hit.point)
-  const damage = hit.victim && game.time >= hit.victim.shieldUntil ? wound(gun, gun.damage * (hit.part === 'head' ? headshot : 1), flown) : 0
-  game.events.push({type: 'shot', actor, from, aimed, target: target.clone(), damage, ...hit})
+  const damage = drone ? wound(gun, gun.damage, flown) : hit.victim && game.time >= hit.victim.shieldUntil ? wound(gun, gun.damage * (hit.part === 'head' ? headshot : 1), flown) : 0
+  game.events.push({type: 'shot', actor, from, aimed, target: target.clone(), damage, ...hit, drone})
+  if (drone) hurtDrone(game, actor, drone, damage, actor.weapon)
   if (hit.victim) hurt(game, actor, hit.victim, damage, actor.weapon, hit.part)
   if (hit.base === 1 - actor.team) {
     damageFort(game, actor, hit.base, wound(gun, game.bases[hit.base].net ? gun.damage : gun.fort, flown), actor.weapon)

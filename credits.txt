@@ -54,6 +54,7 @@ Rifle shots: The Free Firearm Sound Library, CC0 (https://opengameart.org/conten
 Reload sounds: Gun reload sounds, CC0 (https://opengameart.org/content/gun-reload-sounds), cut.
 
 HUD icons: the Sosnovka UI kit of this project; pistol, first-aid kit, armour, net, mute, statistics and full screen were drawn by Codex to match.
+Ground, roads, plaster, roofs and gates: redrawn by Codex for this project after the earlier pictures.
 Medals: drawn by Codex for this project, source in source/icons/medals.svg.
 
 "Classic Laptop" by Poly Haven, CC0, https://polyhaven.com/a/classic_laptop, recoloured, with a drawn screen.

@@ -331,6 +331,11 @@ export function makeUI(world, rig, start) {
       feed.length = Math.min(feed.length, 3)
       if (e.source === ui.game.player) ui.game.notice = 'Устранён · ' + e.target.name
     }
+    if (e.type === 'downed') {
+      feed.unshift({at: ui.game.time, text: teamName(e.source) + '<span>' + labels[e.weapon] + '</span>' + teamName(e.owner) + '<span>дрон</span>'})
+      feed.length = Math.min(feed.length, 3)
+      if (e.source === ui.game.player) ui.game.notice = 'Дрон сбит · ' + e.owner.name
+    }
     if (e.type === 'heal' && e.actor === ui.game.player) ui.game.notice = 'Отряд вылечен'
   }
 

@@ -74,6 +74,8 @@ export const fortHealth = 5600
 export const netHealth = guns.rifle.damage * 11
 export const netSize = {w: 11, d: 8.6, h: 5.6}
 export {flightTime} from '../fpv.js'
+// Two rounds from near bring an FPV down, more from afar.
+export const droneHealth = 40
 export const healCooldown = 60
 export const healing = 65
 export const healRadius = 6
@@ -90,6 +92,11 @@ export const bearing = (a, b) => Math.atan2(a.x - b.x, a.z - b.z)
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 export const forward = (yaw, pitch = 0) => vec(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
 export const enemies = (game, actor) => game.units.filter(u => u.team !== actor.team && u.hp > 0)
+// Everything a round of this soldier can hit: people and the drones they fly.
+export const targets = (game, actor) => {
+  const foes = enemies(game, actor)
+  return [...foes, ...foes.filter(u => u.flight).map(u => ({drone: true, owner: u, pos: u.flight.pos}))]
+}
 
 // Friendly nets leave the launch area clear. The opposing net is a solid
 // target for the sight, shots, blasts and drone even on the rotated island.

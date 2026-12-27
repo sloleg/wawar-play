@@ -1,6 +1,7 @@
 // The island map for the test range, assembled from the game's own models and
 // textures. The layout lives in island-plan.js; this file only gives it a body.
 import * as T from './three.js'
+import {soils,soilFile,packFile,soilGLSL,DEPTH} from './soil.js'
 import {mergeGeometries} from './utils.js'
 import {farmhouse,barn,tower} from './houses3.js'
 import {district} from './district.js'
@@ -18,20 +19,20 @@ let seed=5150;const R=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/42949672
 export async function buildIsland(renderer){
  const mobile=matchMedia('(pointer:coarse)').matches,root=new T.Group,images={}
  const names='brick face plaster wood tin tile slate dirt panel gate mud path road leaves litter'.split(' ')
- const [flora,hills,props,sky,layers]=await Promise.all([loadFlora(mobile),loadLand(),loadProps(mobile),renderer&&new T.TextureLoader().loadAsync(mobile?'sky-small.webp':'sky.webp'),rich?new T.TextureLoader().loadAsync('ue-land.webp'):null,...names.flatMap(n=>[n,n+'-nor']).map(async n=>{const i=new Image;i.src='rural-'+n+'.webp';await i.decode();images[n]=i})])
+ const [flora,hills,props,sky,layers]=await Promise.all([loadFlora(mobile),loadLand(),loadProps(mobile),renderer&&new T.TextureLoader().loadAsync(mobile?'sky-small.webp':'sky.webp'),rich?new T.TextureLoader().loadAsync('ue-land.webp'):null,...names.flatMap(n=>soils.includes(n)?[[n,soilFile(n,mobile)],...(n==='litter'?[]:[[n+'-g',packFile(n,mobile)]])]:[n,n+'-nor',n+'-orm'].map(k=>[k,'rural-'+k+'.webp'])).map(async([n,src])=>{const i=new Image;i.src=src;await i.decode();images[n]=i})])
  // rusty tin is too dark to paint over, so painted steel gets a lighter copy
- {const i=images.tin,c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d',{willReadFrequently:true});g.filter='saturate(.22) brightness(2.7)';g.drawImage(i,0,0);images.sheet=c;images['sheet-nor']=images['tin-nor']}
+ {const i=images.tin,c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d',{willReadFrequently:true});g.filter='saturate(.22) brightness(2.7)';g.drawImage(i,0,0);images.sheet=c;images['sheet-nor']=images['tin-nor'];images['sheet-orm']=images['tin-orm']}
  const textures=new Map
  function tex(key){
   const image=images[key] // tin and painted sheet share the same normal map
   if(!textures.has(image)){
    const t=new T.Texture(image);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8
-   if(!key.endsWith('-nor'))t.colorSpace=T.SRGBColorSpace
+   if(!/-(nor|orm|g)$/.test(key))t.colorSpace=T.SRGBColorSpace
    t.needsUpdate=true;textures.set(image,t)
   }
   return textures.get(image)
  }
- const mats=new Map;function mat(key,color=0xffffff,o={}){const id=key+color;if(!mats.has(id))mats.set(id,new T.MeshStandardMaterial({map:tex(key),normalMap:tex(key+'-nor'),normalScale:new T.Vector2(.5,.5),color,roughness:.9,...o})),mats.get(id).userData.stuff=key;return mats.get(id)}
+ const mats=new Map;function mat(key,color=0xffffff,o={}){const id=key+color;if(!mats.has(id))mats.set(id,new T.MeshStandardMaterial({map:tex(key),normalMap:tex(key+'-nor'),normalScale:new T.Vector2(.8,.8),aoMap:tex(key+'-orm'),roughnessMap:tex(key+'-orm'),color,...o,roughness:1})),mats.get(id).userData.stuff=key;return mats.get(id)}
  function boxGeo(w,h,d,x=0,y=0,z=0,size=2.4){           // texture scaled in metres
   const g=new T.BoxGeometry(w,h,d),u=g.attributes.uv,n=g.attributes.normal,p=g.attributes.position
   for(let i=0;i<u.count;i++){const a=Math.abs(n.getX(i))>.5?2:0,b=Math.abs(n.getY(i))>.5?2:1,v=[p.getX(i),p.getY(i),p.getZ(i)];u.setXY(i,v[a]/size+.5,v[b]/size+.5)}
@@ -91,7 +92,7 @@ export async function buildIsland(renderer){
   const g=new T.Group,[X,Z]=toWorld(x,y);g.add(solidMesh(p,mat('wood',0xa38d6e)),solidMesh(legs,mat('wood',0x5b4c3b)));g.position.set(X,.01+.004*(w%5),Z);g.rotation.y=a*RAD;root.add(g)
  }
  // the shared house materials wait for their pictures, as in world.js
- root.traverse(o=>{for(const m of [].concat(o.material||[])){if(m.userData.relief)m.normalMap=tex(m.userData.relief+'-nor');if(m.name?.startsWith('rural-')){const k=m.name.slice(6);m.map=tex(k);m.normalMap=tex(k+'-nor');m.normalScale.setScalar(.65);m.needsUpdate=true}}})
+ root.traverse(o=>{for(const m of [].concat(o.material||[])){if(m.userData.relief)m.normalMap=tex(m.userData.relief+'-nor');if(m.name?.startsWith('rural-')){const k=m.name.slice(6);m.map=tex(k);m.normalMap=tex(k+'-nor');m.aoMap=m.roughnessMap=tex(k+'-orm');m.roughness=1;m.normalScale.setScalar(.85);m.needsUpdate=true}}})
 
  // ---- ground: which surface is where (mask) and dirt, shade, road paint (marks)
  const canvas=n=>{const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d',{willReadFrequently:true});g.scale(n/SPAN,n/SPAN);g.translate(-VIEW0[0],-VIEW0[1]);g.lineCap=g.lineJoin='round';return g}
@@ -133,28 +134,45 @@ export async function buildIsland(renderer){
  const land=(hills?new T.PlaneGeometry(259.2,240,mobile?216:432,mobile?200:400):new T.PlaneGeometry(260,240,mobile?130:260,mobile?120:240)).rotateX(-PI/2),lp=land.attributes.position
  for(let i=0;i<lp.count;i++){const x=lp.getX(i),z=lp.getZ(i),d=beach(x,z);lp.setY(i,hills?hills.surface(x,z):height(d+(d<.6?.7*Math.sin(x*.9+z*.4)*Math.cos(z*.8):0)))}land.computeVertexNormals()
  const gm=new T.MeshStandardMaterial({roughness:.95});gm.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{maskT:{value:ctex(mask)},marksT:{value:ctex(marks)},grassT:{value:tex('path')},roadT:{value:tex('road')},mudT:{value:tex('mud')},leafT:{value:tex('leaves')},grassN:{value:tex('path-nor')},litterT:{value:tex('litter')},roadN:{value:tex('road-nor')},mudN:{value:tex('mud-nor')}});if(layers){layers.flipY=false;s.uniforms.layers={value:layers}}
+  Object.assign(s.uniforms,{maskT:{value:ctex(mask)},marksT:{value:ctex(marks)},grassT:{value:tex('path')},roadT:{value:tex('road')},mudT:{value:tex('mud')},leafT:{value:tex('leaves')},grassN:{value:tex('path-g')},litterT:{value:tex('litter')},roadN:{value:tex('road-g')},mudN:{value:tex('mud-g')},leafN:{value:tex('leaves-g')}});if(layers){layers.flipY=false;s.uniforms.layers={value:layers}}
   s.vertexShader='varying vec3 gw;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n gw=position;')
-  s.fragmentShader=`varying vec3 gw;uniform sampler2D maskT,marksT,grassT,roadT,mudT,leafT,litterT,grassN,roadN,mudN;${layers?'uniform sampler2D layers;':''}vec3 kk;float pud;
+  s.fragmentShader=`varying vec3 gw;uniform sampler2D maskT,marksT,grassT,roadT,mudT,leafT,litterT,grassN,roadN,mudN,leafN;${layers?'uniform sampler2D layers;':''}vec3 kk;float pud;vec3 soilN;float soilR,kx0;${soilGLSL}
    float h2(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
    float soft2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y);}
    vec3 two(sampler2D t,vec2 p){return mix(texture2D(t,p).rgb,texture2D(t,mat2(.8,.6,-.6,.8)*p*.37).rgb,.42);}
    `+s.fragmentShader.replace('#include <map_fragment>',`
     vec2 pl=vec2(${CENTERX()}-gw.x/${SCALE},${CENTERY()}-gw.z/${SCALE}),uvg=(pl-vec2(${VIEW0.map(v=>v.toFixed(1))}))/${SPAN.toFixed(1)};
-    vec3 mk=texture2D(maskT,uvg).rgb,dm=texture2D(marksT,uvg).rgb;vec2 q=gw.xz;
+    vec3 mk=texture2D(maskT,uvg).rgb,dm=texture2D(marksT,uvg).rgb;vec2 q=gw.xz,qx=dFdx(q),qy=dFdy(q);
     float n=texture2D(mudT,q*.11).g*1.7+texture2D(leafT,q*.031).g-.55;
     float fine=(texture2D(mudT,q*.4).g-.118)*1.5+(texture2D(mudT,q*1.3).g-.118)*.8;
     kk=vec3(smoothstep(.4,.62,mk.r+n*.25+fine),smoothstep(.2,.62,mk.g+n*.55),smoothstep(.25,.8,mk.b+n*.4));
     ${layers?'vec3 ue=texture2D(layers,(gw.xz+151.2)/302.4).rgb;kk.y=max(kk.y,smoothstep(.45,.95,ue.r*.7+ue.g*.8+n*.4+fine*.5)*(1.-kk.x));':''}
     float wet=smoothstep(-.05,-.5,gw.y);kk.y=max(kk.y,smoothstep(-.01,-.2,gw.y));kk.x*=1.-wet;
-    vec3 col=mix(mix(mix(texture2D(grassT,q/4.6).rgb,texture2D(grassT,mat2(.8,.6,-.6,.8)*q/3.3).rgb,.45),texture2D(litterT,mat2(.78,.63,-.63,.78)*q/5.3).rgb,.37),two(leafT,q/8.4),kk.z);${layers?'col*=mix(vec3(1.),vec3(1.14,1.05,.76),ue.b);':''}col=mix(col,two(mudT,q/4.2),kk.y);col=mix(col,mix(texture2D(roadT,q/7.9).rgb,texture2D(roadT,mat2(.54,.84,-.84,.54)*q/5.6).rgb,.35),kk.x);
-    float grain=texture2D(mudT,q/3.4).g;col*=1.+clamp((grain-.118)*2.4,-.23,.38)*(1.-smoothstep(4.,20.,length(vViewPosition)));
-    pud=smoothstep(.7,.78,soft2(q*.55)*.8+soft2(q*1.7)*.25-smoothstep(.9,1.,mk.r)*.12)*kk.x;
+    // Close to the camera the grains get real depth: the eye looks past the high ones.
+    float near=length(vViewPosition);${mobile?'':`if(near<16.){vec3 e=normalize(cameraPosition-gw);vec2 slip=e.xz/max(e.y,.28)*${DEPTH.toFixed(3)}*(1.-smoothstep(8.,16.,near));vec2 at=q;
+     for(int i=0;i<4;i++){float hh=kk.x>.5?textureGrad(roadN,at/5.2,qx/5.2,qy/5.2).b*.35+.55:kk.y>.5?textureGrad(mudN,at/4.2,qx/4.2,qy/4.2).b:textureGrad(grassN,at/4.6,qx/4.6,qy/4.6).b;at=mix(at,q-slip*(1.-hh),.7);}q=at;}`}
+    // Only the layers that show here are read: soilOver is 0 below .08 and 1 above .92.
+    Soil none=Soil(vec3(0.),vec3(.5)),grass=none,dry=none,dirt=none,tar=none;bool open=kk.x<.93,bare=open&&kk.y<.93;
+    if(kk.x>.07)tar=soilOf(roadT,roadN,q,qx,qy,5.2,4.3);if(open&&kk.y>.07)dirt=soilOf(mudT,mudN,q,qx,qy,4.2,5.1);
+    if(bare&&kk.z>.07)dry=soilOf(leafT,leafN,q,qx,qy,8.4,6.7);
+    // fallen leaves gather in patches between the stones
+    if(bare&&kk.z<.93){grass=soilOf(grassT,grassN,q,qx,qy,4.6,3.7);
+    vec3 fallen=textureGrad(litterT,mat2(.78,.63,-.63,.78)*q/5.3,qx/5.3,qy/5.3).rgb;float drift=smoothstep(.5,.62,soilNoise(q*.8)*.6+soilNoise(q*2.7)*.4+(dot(fallen,vec3(.33))-.12)*.9);
+    grass.c=mix(grass.c,fallen,drift*.75);}
+    float kz=soilOver(kk.z,dry.n.z,grass.n.z),ky=soilOver(kk.y,dirt.n.z,mix(grass.n.z,dry.n.z,kz)),kx=soilOver(kk.x,tar.n.z*.6+.3,dirt.n.z);
+    vec3 col=mix(grass.c,dry.c,kz);${layers?'col*=mix(vec3(1.),vec3(1.14,1.05,.76),ue.b);':''}col=mix(mix(col,dirt.c,ky),tar.c,kx);
+    soilN=mix(mix(mix(grass.n,dry.n,kz),dirt.n,ky),tar.n,kx);kx0=kx;
+    // gaps between grains are darker and duller, their tops are worn and catch the light
+    float shade=1.-smoothstep(9.,30.,near);col*=mix(1.,.62+.76*soilN.z,shade*mix(.8,.45,kx));
+    soilR=mix(mix(mix(.97,.86,ky),mix(.93,.7,smoothstep(.45,.8,soilN.z)),kx),.95,.25*(1.-shade));
+    // water stands where the road is low
+    pud=smoothstep(.7,.78,soft2(q*.55)*.8+soft2(q*1.7)*.25-smoothstep(.9,1.,mk.r)*.12-(soilN.z-.5)*.14)*kk.x;
+    float damp=smoothstep(.56,.72,soft2(q*.55)*.8+soft2(q*1.7)*.25-(soilN.z-.5)*.1)*kk.x;soilR=mix(soilR,.42,damp*.7);col*=1.-.22*damp;
     float paint=smoothstep(.62,.95,dm.g)*kk.x*smoothstep(.05,.13,texture2D(mudT,q*.6).g)*(1.-pud);col*=min(dm*2.,vec3(1.25));col=mix(col,vec3(.55,.52,.43),paint*.8);col*=(1.-.55*wet)*(1.-.45*pud);diffuseColor.rgb*=col;`)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    roughnessFactor=mix(roughnessFactor,.14,pud);${hills?'roughnessFactor=mix(roughnessFactor,.32,smoothstep(-.1,-.42,gw.y)*(1.-smoothstep(-.42,-.6,gw.y)*.8));':''}`).replace('#include <normal_fragment_maps>',`
-    vec3 tn=mix(mix(texture2D(grassN,gw.xz/5.).xyz,texture2D(mudN,gw.xz/4.2).xyz,kk.y),texture2D(roadN,gw.xz/6.).xyz,kk.x)*2.-1.;
-    normal=normalize(normal+mat3(viewMatrix)*vec3(tn.x,0.,-tn.y)*.6*(1.-.9*pud));`)}
+    roughnessFactor=mix(soilR,.08,pud);${hills?'roughnessFactor=mix(roughnessFactor,.32,smoothstep(-.1,-.42,gw.y)*(1.-smoothstep(-.42,-.6,gw.y)*.8));':''}`).replace('#include <normal_fragment_maps>',`
+    vec2 tn=soilN.xy*2.-1.;
+    normal=normalize(normal+mat3(viewMatrix)*vec3(tn.x,0.,tn.y)*mix(.95,.5,kx0)*(1.-.96*pud));`)}
  const ground=new T.Mesh(land,gm);ground.receiveShadow=true;root.add(ground)
  const bed=new T.Mesh(new T.RingGeometry(1,565,4,1,PI/4).rotateX(-PI/2).translate(0,hills?-4.7:-3.75,0),gm);root.add(bed)
  const flat=new T.Mesh(new T.PlaneGeometry(700,700).rotateX(-PI/2),hidden);flat.userData.ground=true;if(renderer)root.add(flat);shoot.unshift(flat)

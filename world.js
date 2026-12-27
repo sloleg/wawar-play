@@ -7,6 +7,7 @@ import {navigator3D} from './path3.js';
 import {fit} from './solids.js';
 import {district} from './district.js';
 import {glossAll} from './gloss.js';
+import {soils,soilFile,packFile,soilGLSL,DEPTH} from './soil.js';
 import {populate} from './woods3.js';
 import {loadFlora,plant as grow} from './flora.js';
 export const road=z=>3.4+3.3*Math.sin(z*.054);
@@ -23,10 +24,10 @@ function imageTex(canvas){
 }
 export async function landscape(scene,gpu,forts=[],camp=[]){
  const names='brick face plaster wood tin tile slate dirt panel gate mud path road leaves litter'.split(' ');
- const images={};
- await Promise.all([...names,...(gpu?[]:['foliage']),...(gpu?names.map(n=>n+'-nor'):[])].map(async name=>{
+ const images={},small=!gpu||(typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches);
+ await Promise.all([...names,...(gpu?[]:['foliage']),...(gpu?names.flatMap(n=>n==='litter'?[]:soils.includes(n)?[n+'-g']:[n+'-nor',n+'-orm']):[]),...(gpu?['path-nor']:[])].map(async name=>{
   const im=new Image();
-  im.src=name==='foliage'?'foliage.webp':'rural-'+name+'.webp';
+  im.src=name==='foliage'?'foliage.webp':soils.includes(name)?soilFile(name,small):name.endsWith('-g')?packFile(name.slice(0,-2),small):'rural-'+name+'.webp';
   await im.decode();images[name]=im
  }));
  const maps=new Map(),normals=new Map();
@@ -37,11 +38,13 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
  function relief(key){
   if(!gpu)return null;
   if(!normals.has(key)){
-   const t=imageTex(images[key+'-nor']);t.colorSpace=T.NoColorSpace;
+   const t=imageTex(images[key+(images[key+'-g']&&key!=='path'?'-g':'-nor')]);t.colorSpace=T.NoColorSpace;
    normals.set(key,t)
   }
   return normals.get(key)
  }
+ const smoothMaps=new Map();
+ function smooth(key){if(!smoothMaps.has(key)){const t=imageTex(images[key+'-orm']);t.colorSpace=T.NoColorSpace;smoothMaps.set(key,t)}return smoothMaps.get(key)}
  const plant=images.foliage;
  let shapes=[];const barriers=[],objects=[],trees=[],hot=[],stop=[],shadeList=[],subsets=[];
  const v=(x,y,z)=>new T.Vector3(x,y,z);
@@ -49,9 +52,12 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
  const mapSize=mobile?2048:gpu?4096:3072,L=116,px=mapSize/L;
  const g=board(mapSize);
  const tiles=[images.mud,images.path,images.road,images.leaves,images.litter];
- function pat(i,size){let p=g.createPattern(tiles[i],'repeat');p.setTransform(new DOMMatrix().scale(size/1024));return p}
+ function pat(i,size){let p=g.createPattern(tiles[i],'repeat');p.setTransform(new DOMMatrix().scale(size/tiles[i].width));return p}
+ const cover=gpu?board(1024):null;if(cover){cover.fillStyle='#000';cover.fillRect(0,0,1024,1024);cover.translate(512,512);cover.scale(1024/L,1024/L)}
  g.translate(mapSize/2,mapSize/2);g.scale(px,px);
- const mud=pat(0,4.2),grass=pat(1,7.6),asphalt=pat(2,7.9),leaves=pat(3,8.4);
+ const mud=pat(0,4.2),grass=pat(1,5),asphalt=pat(2,5.2),leaves=pat(3,8.4);
+ // red is asphalt, green is earth, blue is dry leaves, black is grass
+ const trace=new Map([[mud,'#0f0'],[asphalt,'#f00'],[leaves,'#00f']]);
  g.fillStyle=grass;g.fillRect(-59,-59,118,118);
  g.save();g.globalAlpha=.37;g.rotate(.68);
  g.fillStyle=pat(4,5.3);g.fillRect(-84,-84,168,168);g.restore();
@@ -72,11 +78,13 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
    }
    g.closePath();g.fill()
   }
-  g.restore()
+  g.restore();
+  if(cover&&trace.has(material)){cover.save();cover.translate(x,z);cover.rotate(-angle);cover.fillStyle=trace.get(material);for(let layer=0;layer<9;layer++){cover.beginPath();cover.globalAlpha=.055+.044*layer;for(let i=0;i<36;i++){const f=i/36*ang,t=(1.16-layer*.062)*edge[i];cover.lineTo(Math.cos(f)*r*t,Math.sin(f)*d*t)}cover.closePath();cover.fill()}cover.restore()}
  }
  function trail(points,color,width,dash=[]){
   g.strokeStyle=color;g.lineWidth=width;g.setLineDash(dash);g.beginPath();
-  for(const [x,z] of points)g.lineTo(x,z);g.stroke();g.setLineDash([])
+  for(const [x,z] of points)g.lineTo(x,z);g.stroke();g.setLineDash([]);
+  if(cover&&trace.has(color)){cover.globalAlpha=g.globalAlpha;cover.strokeStyle=trace.get(color);cover.lineWidth=width;cover.beginPath();for(const [x,z] of points)cover.lineTo(x,z);cover.stroke();cover.globalAlpha=1}
  }
  const line=(shift,width,color,dash=[],wiggle=0)=>{
   let pts=[];for(let i=-240;i<=240;i++)pts.push([road(i*.25)+shift+(R()-.5)*wiggle,i*.25]);trail(pts,color,width,dash)
@@ -97,7 +105,7 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
   }
   if(mat===asphalt){
    const wear=g.createPattern(images.road,'repeat');
-   wear.setTransform(new DOMMatrix().rotate(57).scale(5.6/1024));
+   wear.setTransform(new DOMMatrix().rotate(57).scale(5.6/images.road.width));
    g.globalAlpha=.35;trail(pts,wear,width-.14)
   }
   g.restore()
@@ -376,27 +384,36 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
  // A single tiled detail sample keeps gravel sharp in shoulder view without a
  // larger terrain canvas. The CPU renderer retains the baked diffuse map.
  if(gpu){
-  const detailMap=imageTex(tiles[0]);landMat.roughnessMap=imageTex(wet.canvas);landMat.roughnessMap.colorSpace=T.NoColorSpace;
-  landMat.normalMap=relief('path').clone();
-  landMat.normalMap.repeat.setScalar(L/7.6);
-  landMat.normalScale.setScalar(.52);
+  landMat.roughnessMap=imageTex(wet.canvas);landMat.roughnessMap.colorSpace=T.NoColorSpace;
+  const pack=k=>{const t=imageTex(images[k+'-g']);t.colorSpace=T.NoColorSpace;return t},coverT=imageTex(cover.canvas);coverT.colorSpace=T.NoColorSpace;coverT.wrapS=coverT.wrapT=T.ClampToEdgeWrapping;
+  const fine=small?1024:2048,lod=size=>Math.log2(fine/size/px).toFixed(2);
   landMat.onBeforeCompile=shader=>{
-   shader.uniforms.asphaltNormal={value:relief('road')};
-   shader.uniforms.mudNormal={value:relief('mud')};
-   shader.uniforms.gravelMap={value:detailMap};
-   shader.fragmentShader='uniform sampler2D gravelMap, asphaltNormal, mudNormal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-    #include <map_fragment>
-    float grain = texture2D(gravelMap, vMapUv * 34.0).g;
-    float amount = 1.0 - smoothstep(4.0, 20.0, length(vViewPosition));
-    diffuseColor.rgb *= 1.0 + clamp((grain - 0.118) * 2.4,-0.23,0.38) * amount;
+   Object.assign(shader.uniforms,{coverT:{value:coverT},grassT:{value:diffuse('path')},mudT:{value:diffuse('mud')},roadT:{value:diffuse('road')},leafT:{value:diffuse('leaves')},grassN:{value:pack('path')},mudN:{value:pack('mud')},roadN:{value:pack('road')},leafN:{value:pack('leaves')}});
+   shader.vertexShader='varying vec3 soilAt;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n soilAt=position;');
+   shader.fragmentShader='varying vec3 soilAt;uniform sampler2D coverT,grassT,mudT,roadT,leafT,grassN,mudN,roadN,leafN;vec3 soilN;float soilNear;vec3 soilK;\n'+soilGLSL+`
+    // what the picture has here beyond the baked one: sharp divided by blurred
+    vec3 lost(sampler2D t,vec2 uv,vec2 dx,vec2 dy,float blur){return clamp((textureGrad(t,uv,dx,dy).rgb+.004)/(textureLod(t,uv,blur).rgb+.004),0.,3.);}
+   `+shader.fragmentShader.replace('#include <map_fragment>',`
+    soilNear=length(vViewPosition);vec2 q=vec2(soilAt.x,-soilAt.z),qx=dFdx(q),qy=dFdy(q),bake=vMapUv;
+    soilK=texture2D(coverT,vMapUv).rgb;
+    ${small?'':`if(soilNear<16.){vec3 e=normalize(cameraPosition-soilAt);vec2 slip=vec2(e.x,-e.z)/max(e.y,.28)*${DEPTH.toFixed(3)}*(1.-smoothstep(8.,16.,soilNear));vec2 at=q;
+     for(int i=0;i<4;i++){float hh=soilK.r>.5?textureGrad(roadN,at/5.2,qx/5.2,qy/5.2).b*.35+.55:soilK.g>.5?textureGrad(mudN,at/4.2,qx/4.2,qy/4.2).b:textureGrad(grassN,at/5.,qx/5.,qy/5.).b;at=mix(at,q-slip*(1.-hh),.7);}bake+=(at-q)/${L}.;q=at;}`}
+    #ifdef USE_MAP
+    vec4 sampledDiffuseColor=texture2D(map,bake);diffuseColor*=sampledDiffuseColor;
+    #endif
+    vec3 grassG=textureGrad(grassN,q/5.,qx/5.,qy/5.).xyz,mudG=textureGrad(mudN,q/4.2,qx/4.2,qy/4.2).xyz,roadG=textureGrad(roadN,q/5.2,qx/5.2,qy/5.2).xyz,leafG=textureGrad(leafN,q/8.4,qx/8.4,qy/8.4).xyz;
+    float kl=soilOver(soilK.b,leafG.z,grassG.z),km=soilOver(soilK.g,mudG.z,grassG.z),kr=soilK.r;
+    soilN=mix(mix(mix(grassG,leafG,kl),mudG,km),roadG,kr);
+    float amount=1.-smoothstep(12.,34.,soilNear);
+    if(amount>0.){vec3 more=mix(mix(mix(lost(grassT,q/5.,qx/5.,qy/5.,${lod(5)}),lost(leafT,q/8.4,qx/8.4,qy/8.4,${lod(8.4)}),kl),lost(mudT,q/4.2,qx/4.2,qy/4.2,${lod(4.2)}),km),lost(roadT,q/5.2,qx/5.2,qy/5.2,${lod(5.2)}),kr);
+     diffuseColor.rgb*=mix(vec3(1.),more*mix(1.,.66+.68*soilN.z,mix(.9,.5,kr)),amount);}
+   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    float soilWet=1.-smoothstep(.12,.6,roughnessFactor);
+    roughnessFactor=mix(mix(mix(.97,.86,soilK.g),mix(.93,.7,smoothstep(.45,.8,soilN.z)),soilK.r),.1,clamp(soilWet*1.3-soilN.z*.3*(1.-soilWet),0.,1.));
    `).replace('#include <normal_fragment_maps>',`
-    vec2 groundXZ = (vMapUv - 0.5) * vec2(116.,-116.);
-    float edgeDist = abs(groundXZ.x - 3.4 - 3.3*sin(groundXZ.y*.054));
-    vec3 nSoil = mix(texture2D(mudNormal, vMapUv*27.62).xyz, texture2D(normalMap,vNormalMapUv).xyz, smoothstep(4.,5.,edgeDist));
-    vec3 nGround = mix(texture2D(asphaltNormal,vMapUv*14.68).xyz, nSoil, smoothstep(3.,3.5,edgeDist))*2.-1.;
-    nGround.xy *= normalScale * smoothstep(.12,.48,roughnessFactor);
-    normal = normalize(tbn * nGround);
-   `);
+    vec2 soilT=soilN.xy*2.-1.;
+    normal=normalize(normal+mat3(viewMatrix)*vec3(soilT.x,0.,-soilT.y)*mix(.9,.5,soilK.r)*(1.-.95*soilWet));
+   `)
   }
  }
  const divisions=gpu?(mobile?288:576):6;
@@ -450,7 +467,7 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
   if(m?.userData?.relief)m.normalMap=relief(m.userData.relief);
   if(!m?.name?.startsWith('rural-'))return;
   const key=m.name.slice(6);
-  m.map=diffuse(key);m.normalMap=relief(key);m.normalScale.setScalar(.65)
+  m.map=diffuse(key);m.normalMap=relief(key);if(gpu&&images[key+'-orm']){m.aoMap=m.roughnessMap=smooth(key);m.roughness=1}m.normalScale.setScalar(.85)
  });
  if(gpu)glossAll(scene);
  barriers.push(...forts,...camp);
