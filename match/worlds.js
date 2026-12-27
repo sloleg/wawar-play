@@ -1,5 +1,6 @@
 import {Group} from '../three.js'
 import {navigator3D} from '../path3.js'
+import {fit} from '../solids.js'
 import {landscape, road} from '../world.js'
 import {campBoxes, forts, platoon, vec} from './rules.js'
 
@@ -42,15 +43,16 @@ export async function island() {
   const bases = kit.barriers.filter(b => b.kind === 'fort')
   bases.forEach((b, base) => Object.assign(b, {base, turn: b.a}))
   kit.barriers.push(...bases.flatMap(b => campBoxes(b, kit.land?.ground)))
-  const nav = navigator3D([...kit.barriers, ...plan.shoreline()], {limit: 122, half: 203, open: plan.dry, reach: 40, land: kit.land})
+  const parts = kit.barriers.flatMap(fit)
+  const nav = navigator3D([...parts, ...plan.shoreline()], {limit: 122, half: 203, open: plan.dry, reach: 40, land: kit.land})
   const [sx, sz] = plan.toWorld(...plan.spawns[0])
   function surface(p) {
     let nearest = 0.25 ** 2, material = kit.land && p.y < -0.4 ? 'water' : 'dust'
-    for (const b of kit.barriers) {
+    for (const b of parts) {
       const x = p.x - b.x, z = p.z - b.z, c = Math.cos(b.a), s = Math.sin(b.a)
       const u = Math.max(0, Math.abs(x * c - z * s) - b.w / 2)
       const v = Math.max(0, Math.abs(x * s + z * c) - b.d / 2)
-      const y = Math.max(0, p.y - (b.y ?? 0) - b.h)
+      const y = Math.max(0, p.y - (b.y ?? 0) - b.h, b.over ? b.y - p.y : 0)
       const d = u * u + v * v + y * y
       if (d < nearest) {
         nearest = d

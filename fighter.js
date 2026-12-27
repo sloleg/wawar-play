@@ -98,7 +98,7 @@ function knock(t){t.down=true;snd.ding();const left=targets.filter(t=>!t.down).l
 function raise(){for(const t of targets)t.down=false;man.grenades=3;for(const b of barrels)Object.assign(b,{on:true,hp:3}),b.m.visible=true;drill=0;running=true;snd.click();emit('drill')}
 
 // ---- the man
-const GUN={rifle:{...guns.rifle,...accuracy.rifle,range:200},pistol:{...guns.pistol,...accuracy.pistol}}
+const GUN={rifle:{...guns.rifle,...accuracy.rifle,range:200},pistol:{...guns.pistol,...accuracy.pistol,range:200}}
 // wide from the hip, wider on the move, in the air and in a long burst; narrow through the sights
 function spread(){const g=GUN[man.weapon],v=Math.min(1,Math.hypot(man.vel.x,man.vel.z)/SPEED.jog),a=man.sighted;return ((g.hip+g.run*v+(man.ground?0:3)+man.bloom)*(1-a)+(g.sight+.35*v+(man.ground?0:1.5)+man.bloom*.14)*a)*(man.crouch?.62:1)}
 const fresh=()=>({vel:V(),vy:0,ground:true,crouch:false,dead:null,weapon:'rifle',ammo:{rifle:30,pistol:12},grenades:3,arming:false,raise:0,kick:0,fired:-9,reload:-1,throwing:-1,thrown:false,want:null,sprint:false,bloom:0,sighted:0,jump:-1,land:-1,airborne:false,swap:-1,next:null,rest:0})

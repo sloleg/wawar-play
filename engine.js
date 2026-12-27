@@ -1,20 +1,23 @@
 import * as T from './three.js';
 import {finish} from './gfx.js';
+import {casting} from './casting.js';
 // Every picture asked for, so that all of them can reach the video card before the first battle frame.
 const pictures=new Set,fetchPicture=T.TextureLoader.prototype.load;
 T.TextureLoader.prototype.load=function(url,done,progress,fail){const t=fetchPicture.call(this,url,done,progress,e=>{pictures.delete(t);fail?.(e)});pictures.add(t);return t};
 // Around the camera shadows come from a second, finer map; further off from the one over the whole field.
 {const from='directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]',c=T.ShaderChunk.lights_fragment_begin,at=c.indexOf(from),end=c.indexOf(': 1.0;',at)+6;
  const far=c.slice(at,end),near=far.replaceAll('[ i ]','[ 1 ]').replaceAll('directionalLightShadow.','directionalLightShadows[ 1 ].');
- if(at>0)T.ShaderChunk.lights_fragment_begin=c.slice(0,at)+`#if NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
+ // sunLit: how much of the sun reaches this point; leaves use it again. The light of the finer map is black, so nothing is reckoned for it.
+ if(at>0)T.ShaderChunk.lights_fragment_begin='float sunLit=1.;\n'+(c.slice(0,at)+`#if NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
    {vec3 full=directLight.color;vec2 edge=abs(vDirectionalShadowCoord[1].xy/vDirectionalShadowCoord[1].w-.5);float blend=smoothstep(.4,.48,max(edge.x,edge.y));
     if(blend<1.){${near}}
     vec3 fine=directLight.color;directLight.color=full;
     if(blend>0.){${far}}
-    directLight.color=mix(fine,directLight.color,blend);}
+    directLight.color=mix(fine,directLight.color,blend);sunLit=directLight.color.g/max(full.g,1e-5);}
   #elif UNROLLED_LOOP_INDEX == 0
-   ${far}
-  #endif`+c.slice(end)}
+   {vec3 full=directLight.color;${far}
+   sunLit=directLight.color.g/max(full.g,1e-5);}
+  #endif`+c.slice(end).replace(/RE_Direct\( directLight,[^;]*;/,'\n#if UNROLLED_LOOP_INDEX != 1\n$&\n#endif\n'))}
 const pause=()=>new Promise(done=>setTimeout(done));
 const sun=new T.Vector3(-1.18,.82,-.74).normalize();
 // The brightest part of the sky photograph lies at 67.5% of its width.
@@ -29,6 +32,7 @@ export async function makeView(canvas,scene){
  const r=new T.WebGLRenderer({canvas,context:gl,antialias:false,alpha:false});
  r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.NoToneMapping;
  r.outputColorSpace=T.SRGBColorSpace;
+ {const maps=r.shadowMap,draw=maps.render;maps.render=(...a)=>{casting.on=true;draw.apply(maps,a);casting.on=false}}
  const KEY=4.1,key=new T.DirectionalLight(0xffd3a0,KEY),direction=sun.clone();
  key.position.copy(direction).multiplyScalar(110);
  Object.assign(key.shadow.camera,{left:-65,right:65,top:65,bottom:-65,near:1,far:220});
@@ -41,13 +45,13 @@ export async function makeView(canvas,scene){
   close.castShadow=true;close.shadow.bias=-.00008;close.shadow.normalBias=.018;close.shadow.mapSize.set(2048,2048);
   close.shadow.autoUpdate=false;close.shadow.needsUpdate=true
  }
- let shadowTime=-1e4;
+ let shadowTime=-1e4,farWait=0;
  const fill=new T.HemisphereLight(0xc4d8ee,0x6d5a44,.6);scene.add(key,key.target,fill);if(close)scene.add(close,close.target);
  // Photographed sky (Poly Haven, CC0), turned so its glow sits behind the sun light.
  const map=await new T.TextureLoader().loadAsync(mobile?'sky-small.webp':'sky.webp');
  map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
  const turn=skyTurn(sun);
- const sky=new T.Mesh(new T.SphereGeometry(160,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,depthTest:false,
+ const sky=new T.Mesh(new T.SphereGeometry(160,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,
   uniforms:{map:{value:map},turn:{value:turn},ground:{value:new T.Color(0x5b5040)},
     horizon:{value:new T.Color()},zenith:{value:new T.Color()},disk:{value:new T.Color(0)},lightDir:{value:direction}},
   vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}',
@@ -58,7 +62,8 @@ export async function makeView(canvas,scene){
     float alignment=dot(n,lightDir),halo=max(0.,1.-(1.-alignment)*55.);
     c+=disk*(.18*halo*halo+2.6*smoothstep(.99978,.99986,alignment));
     gl_FragColor=vec4(mix(ground,c,smoothstep(-.06,.0,n.y)),1.);}`}));
- sky.renderOrder=-100;sky.frustumCulled=false;
+ // Last of all solid things, only where nothing stands before it.
+ sky.renderOrder=90;sky.frustumCulled=false;
  {const lab=new T.Scene();lab.add(sky);const gen=new T.PMREMGenerator(r);scene.environment=gen.fromScene(lab,0,.1,400).texture;gen.dispose()}
  scene.environmentIntensity=1.4;scene.add(sky);
  scene.userData.air=new T.Scene();
@@ -82,7 +87,9 @@ export async function makeView(canvas,scene){
    for(const k of ['map','normalMap','roughnessMap'])if(m[k]&&m[k].anisotropy<an){m[k].anisotropy=an;m[k].needsUpdate=true}
   }
   function collect(o){
-   if(o.userData.range)ranged.push({o,limit:(o.userData.range*(mobile?.76:1))**2});
+   // Solid things first, then leaves, then the ground: its shader is the dearest and most of it is covered.
+   if(o.isMesh&&!o.renderOrder&&!o.material.transparent)o.renderOrder=o.material.alphaTest>0?1:!o.castShadow&&o.geometry.parameters?.widthSegments>99?2:0;
+   if(o.userData.range)ranged.push({o,at:o.getWorldPosition(new T.Vector3),limit:(o.userData.range*(mobile?.76:1))**2});
    if(Array.isArray(o.material))o.material.forEach(tune);else tune(o.material);
   }
   // Map switches call retune. Keep temporarily hidden units and effects on the active map.
@@ -118,14 +125,18 @@ export async function makeView(canvas,scene){
  return {gpu:true,lighting,relight,warm,retune(){tuned=false;shadowTime=-1e4},resize(w,h){r.setSize(w,h,false);post.resize(w,h)},draw(cam,ir,active=true){
    if(!tuned)prepare();
    thermal(ir);sky.visible=!ir;sky.position.copy(cam.position);
-   for(const {o,limit} of ranged)o.visible=cam.position.distanceToSquared(o.position)<limit;
+   for(const {o,at,limit} of ranged)o.visible=cam.position.distanceToSquared(at)<limit;
    scene.userData.flora?.(cam);
    const now=performance.now();
-   if(now-shadowTime>(mobile?active?95:600:32)){const c=scene.userData.focus;centre.set(c?Math.round(c.x/4)*4:0,0,c?Math.round(c.z/4)*4:0);snap(centre,130/res);key.target.position.copy(centre);key.position.copy(direction).multiplyScalar(110).add(centre);key.shadow.needsUpdate=true;shadowTime=now;
-    if(close){
-     cam.getWorldDirection(ahead).setY(0).normalize();centre.copy(cam.position).addScaledVector(ahead,NEAR*.62);snap(centre,2*NEAR/2048);
-     close.target.position.copy(centre);close.position.copy(direction).multiplyScalar(110).add(centre);close.shadow.needsUpdate=true
-    }}
+   // The fine map follows the soldier. The one over the whole field costs the most: it is redrawn half as often, in a frame of its own.
+   const fresh=shadowTime<0,tick=now-shadowTime>(mobile?active?95:600:32);
+   if(tick){shadowTime=now;farWait++}
+   if(fresh||(close?farWait>1&&(!tick||farWait>2):tick)){farWait=0;
+    const c=scene.userData.focus;centre.set(c?Math.round(c.x/4)*4:0,0,c?Math.round(c.z/4)*4:0);snap(centre,130/res);key.target.position.copy(centre);key.position.copy(direction).multiplyScalar(110).add(centre);key.shadow.needsUpdate=true}
+   if(tick&&close){
+    cam.getWorldDirection(ahead).setY(0).normalize();centre.copy(cam.position).addScaledVector(ahead,NEAR*.62);snap(centre,2*NEAR/2048);
+    close.target.position.copy(centre);close.position.copy(direction).multiplyScalar(110).add(centre);close.shadow.needsUpdate=true
+   }
    post.render(scene,cam,ir)
  }}
 }

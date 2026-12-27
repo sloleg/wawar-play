@@ -33,20 +33,28 @@ export const squad = Object.keys(roles)
 export const platoon = [...squad, 'assault', 'heavy', 'assault']
 
 // `fort` is the damage of one round to the walls of a stronghold, `damage` to people and nets.
+// Up to `near` metres a round does all its damage, farther on the less the longer it flies, see `wound`.
 // A round to the head counts this many times.
 export const headshot = 2
 export const guns = {
-  rifle: {title: 'АК-12', size: 30, damage: 29, fort: 4, range: 95, interval: 0.13, reload: 1.95},
-  pistol: {title: 'Пистолет', size: 12, damage: 35, fort: 2, range: 18, interval: 0.29, reload: 1.45}
+  rifle: {title: 'АК-12', size: 30, damage: 22, fort: 3, near: 60, interval: 0.094, reload: 1.95},
+  pistol: {title: 'Пистолет', size: 12, damage: 35, fort: 2, near: 18, interval: 0.29, reload: 1.45}
 }
+// What is left of `amount` after a flight of `metres`: half at twice the distance, a third at three times. Never nothing.
+export const wound = (gun, amount, metres) => metres <= gun.near ? amount : Math.max(1, Math.round(amount * gun.near / metres))
 
 // How much the walls of a stronghold lose to each blast: the drone is the weapon against them.
 export const fortBlast = {fpv: 800, grenade: 80, mine: 80}
 // Degrees of spread in a battle. Tighter from the hip than in the mission, to shoot on the move.
 export const aiming = {
-  rifle: {...accuracy.rifle, hip: 0.82, run: 0.54, climb: 0.22, most: 1.6},
+  rifle: {...accuracy.rifle, hip: 0.82, run: 0.54, climb: 0.16, most: 1.6},
   pistol: {...accuracy.pistol, hip: 1.2, run: 0.9, climb: 0.38, most: 1.4}
 }
+
+// What a round does to the hands of the player, in radians: up, and to either side. `back` is how much of it returns by itself.
+export const recoil = {rifle: {up: 0.0068, side: 0.0032, back: 0.4}, pistol: {up: 0.0104, side: 0.004, back: 0.6}}
+// Seconds until the weapon is up after a sprint and after another one is taken.
+export const ready = {sprint: 0.13, swap: 0.5}
 
 export const teams = [
   {name: 'Юг', color: '#a0cecc', names: ['Гром', 'Сыч', 'Вал', 'Лиса', 'Тихий', 'Бор', 'Рысь']},
@@ -63,7 +71,7 @@ export const campBoxes = (fort, level = () => 0) => [[-3.6, 3.75, 0.62, 0.62, 1.
 // A battle lasts no longer than this. Most end in about ten minutes, when a stronghold falls. The nets never fall by themselves.
 export const matchTime = 15 * 60
 export const fortHealth = 5600
-export const netHealth = guns.rifle.damage * 8
+export const netHealth = guns.rifle.damage * 11
 export const netSize = {w: 11, d: 8.6, h: 5.6}
 export {flightTime} from '../fpv.js'
 export const healCooldown = 60

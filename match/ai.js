@@ -1,5 +1,5 @@
 import {bodyPoint} from '../aim.js'
-import {bearing, distance, enemies, guns, pace, vec} from './rules.js'
+import {bearing, distance, enemies, pace, vec} from './rules.js'
 import {fire, heal, placeMine, throwGrenade} from './combat.js'
 import {launch, updateFlight} from './flight.js'
 import {errand} from './front.js'
@@ -205,7 +205,7 @@ export function updateBot(game, bot, dt, move) {
     bot.sprint = false
   }
   bot.look = aim ? bearing(bot.pos, aim) : null
-  if (!aim || bot.pos.distanceTo(aim) > guns[bot.weapon].range) return
+  if (!aim) return
   if (siege && game.bases[1-bot.team].net && bot.weapon !== 'rifle') return
   if (game.time < bot.useAt || game.time < bot.burstAt || bot.reloadAt || game.time < bot.fireAt) return
   if (!siege && game.nav.blocked(bodyPoint(bot), aim)) return

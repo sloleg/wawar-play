@@ -1,4 +1,4 @@
-import {Scene, PointLight} from '../three.js'
+import {Scene, PointLight, Vector3} from '../three.js'
 import {makeEffects, standOn, SPEED} from '../effects.js'
 import {makeView} from '../engine.js'
 import {maps} from './worlds.js'
@@ -13,9 +13,10 @@ import {makeUI, $, lobby} from './ui.js'
 import {drawHUD} from './hud.js'
 import {soundEffects, menuMusic} from './sound.js'
 import {makeHearing} from './hearing.js'
+import {makeFoley} from './foley.js'
 import {setLighting} from './lighting.js'
 import {makeMarks} from './marks.js'
-import {netSize} from './rules.js'
+import {netSize, recoil} from './rules.js'
 
 // Whether the full graphics can start: without them only the farm is offered.
 const webgl = !!document.createElement('canvas').getContext('webgl2')
@@ -31,7 +32,9 @@ const mobile = matchMedia('(pointer:coarse)').matches
 const effects = makeEffects()
 const sound = soundEffects($('sound'))
 const hearing = makeHearing()
+const foley = makeFoley(sound)
 let shake = 0
+const facing = new Vector3()
 const worlds = {}
 let view, burnt, troops, world, models
 // Nothing heavy is loaded for the menu. The first press of the battle button brings the renderer,
@@ -93,8 +96,9 @@ async function prepare() {
     rig.place(game, false)
     world.focus?.copy(game.player.pos)
     models.update(game, 0, null, false, 0, null)
-    await view.warm(rig.camera)
+    // The effects first: their pictures and shaders are warmed with the rest, not at the first blast.
     effects.prepare(scene, rig.camera, 0, false)
+    await view.warm(rig.camera)
     view.draw(rig.camera, false)
   } catch (error) {
     // Only a head start: the battle builds whatever is missing.
@@ -106,7 +110,7 @@ const input = controls(screen, rig, ui)
 ui.clear = input.clear
 ui.capture = input.capture
 ui.home = music.play
-let now = 0, last = 0, hitAt = -1, killAt = -1, headAt = -1, arrival = 0, marks = [], climb = 0, finishAt = null
+let now = 0, last = 0, hitAt = -1, killAt = -1, headAt = -1, arrival = 0, marks = [], numbers = [], kick = 0, climb = 0, punch = 0, finishAt = null
 let quality = 1, cost = 0, samples = 0, period = 'day'
 
 function resize() {
@@ -132,8 +136,10 @@ function start(role, timeOfDay, mode) {
   light.intensity = 0
   hitAt = killAt = headAt = -1
   marks = []
-  climb = 0
+  numbers = []
+  kick = climb = punch = 0
   hearing.reset()
+  foley.reset()
   sound.wake()
   finishAt = null
   Object.assign(rig.ground, {yaw:game.player.yaw, pitch:0.08})
@@ -159,7 +165,7 @@ function burst(point, kind) {
   light.position.copy(point)
   light.position.y += 1.1
   light.intensity = glare
-  sound.blast(rig.camera, point, kind)
+  sound.blast(rig.camera, point, kind, 0, world.nav)
 }
 
 // The stronghold goes up: one big explosion, then what was stored inside.
@@ -189,6 +195,7 @@ function fires(game) {
 function event(game, e) {
   ui.event(e)
   hearing.event(game, e)
+  foley.event(rig.camera, game, e, world)
   if (e.type === 'spawn' && e.actor === game.player) {
     input.clear()
     rig.ground.yaw = e.actor.yaw
@@ -204,27 +211,29 @@ function event(game, e) {
       const surface = e.victim ? 'hit' : e.base != null ? 'metal' : world.surface(e.point)
       effects.burst(e.point, surface, now + flight)
       if (e.base == null && /concrete|wood|metal/.test(surface)) burnt?.hole(world.root, from, e.point, now + flight)
-      sound.impact(rig.camera, e.point, surface, flight)
+      sound.impact(rig.camera, e.point, surface, flight, e.actor === game.player)
       if (e.part === 'head' && e.actor === game.player) sound.helmet(rig.camera, e.point, flight)
     }
     if (e.actor === game.player) {
       // The barrel climbs with every round and comes most of the way back by itself.
-      const up = e.aimed ? 0.0062 : 0.003
-      rig.ground.pitch -= up
-      climb += up * 0.7
-      rig.ground.yaw += (Math.random() - 0.5) * up
+      const hands = recoil[e.actor.weapon], hold = (e.aimed ? 0.75 : 1) * (e.actor.crouch ? 0.75 : 1)
+      kick += hands.up * hold
+      climb += hands.up * hold * hands.back
+      rig.ground.yaw += (Math.random() - 0.5) * 2 * hands.side * hold
+      punch = 1
     }
     sound.shot(rig.camera, from, e.actor.weapon, world.nav, e.actor === game.player)
     if (e.actor === game.player) {
       arrival = game.time + flight
       if (e.victim || e.base === 1) marks.push({at: arrival, head: e.part === 'head'})
+      if (e.damage) numbers.push({at: arrival, pos: e.point.clone(), value: e.damage, head: e.part === 'head', side: Math.random() - 0.5})
     }
   }
   if (e.type === 'throw') models.units[e.actor.id].toss?.(e.seconds)
   if (e.type === 'kill' && e.source === game.player) marks.push({at: Math.max(game.time, arrival), kill: true})
   if (e.type === 'reload') {
-    models.units[e.actor.id].reload?.(e.seconds)
-    sound.reload(rig.camera, e.actor.pos, e.actor.weapon, e.seconds)
+    models.units[e.actor.id].reload?.(e.seconds, e.empty)
+    sound.reload(rig.camera, e.actor, e.seconds, e.empty)
   }
   if (e.type === 'blast' && (!game.replay || e.kind !== 'fpv')) burst(e.point, e.kind)
   if (e.type === 'destroy' && !game.replay) collapse(e.point)
@@ -273,6 +282,12 @@ function frame(timestamp) {
   // The battle may go on after a stronghold is gone, so each has a clock of its own.
   if (!replay) for (const base of game.bases) if (!base.hp) base.fallAt ??= now
   if (!replay && game.winner !== null) finishAt ??= now
+  // The jolt of a round is spread over a few frames, then a part of it comes back.
+  if (kick > 0.00002) {
+    const up = kick * (1 - Math.exp(-dt * 26))
+    kick -= up
+    rig.ground.pitch = Math.max(-1.45, rig.ground.pitch - up)
+  }
   if (climb > 0.00005) {
     const back = climb * (1 - Math.exp(-dt * 7))
     climb -= back
@@ -281,19 +296,25 @@ function frame(timestamp) {
   const hide = rig.place(game, input.aiming)
   rig.clearView(game, world.crowns, models.bases)
   world.focus?.copy(replay?.point || game.player.flight?.pos || game.spectator?.pos || game.player.pos)
+  const own = !game.player.flight && !game.spectator && !replay
+  // The point under the crosshair: the barrel turns to it all the time, not only for a shot.
+  const spot = own ? rig.pick(game, input.pixel()) : null
+  game.player.view = -rig.ground.pitch
   models.update(game, now, snapshot, hide, finishAt == null ? 0 : now - finishAt,
-    game.player.throwing && game.player.hp && !replay ? rig.pick(game, input.pixel()).point : null)
+    game.player.throwing && game.player.hp && own ? spot.point : null, spot?.point, rig.camera.position, rig.camera.getWorldDirection(facing).setY(0).normalize(),
+    Math.min(1, Math.tan(rig.camera.fov * Math.PI / 360) / 0.55))
   for (const e of game.events) event(game, e)
   game.events.length = 0
+  foley.update(rig.camera, game, world, dt)
   ui.awards(dt, () => sound.medal(rig.camera))
   if (!replay) hearing.update(game, dt, (u, soft) => {
     const under = u.raised ? world.surface(u.pos) : world.footing(u.pos.x, u.pos.z)
-    sound.step(rig.camera, u.pos, u.sprint, u === game.player, under, soft)
+    sound.step(rig.camera, u.pos, u.sprint, u === game.player, under, soft, u.team !== game.player.team, world.nav, u)
     if (!soft && !u.raised && u.speed > 2.8 && u.pos.distanceToSquared(rig.camera.position) < 1600) effects.step?.(u.pos, now, (u.sprint ? 1 : 0.6) * (under === 'grass' ? 1 : 0.4))
   }, u => models.units[u.id]?.steps)
   sound.nature(period, world.far > 210)
   const drones = game.units.filter(u => u.hp && u.flight && !u.flight.landed && !replay && game.winner === null)
-    .map(u => ({id: u.id, pos: u.flight.pos, velocity: u.flight.velocity, own: u === game.player}))
+    .map(u => ({id: u.id, pos: u.flight.pos, velocity: u.flight.velocity, own: u === game.player, foe: u.team !== game.player.team}))
   if (snapshot && !snapshot.landed) drones.push({id: game.player.id, pos: snapshot.pos, velocity: snapshot.velocity, own: true})
   sound.motors(rig.camera, drones, world.nav)
   // Several rounds may be in the air at once, each marks its own arrival.
@@ -314,12 +335,18 @@ function frame(timestamp) {
     rig.camera.updateMatrixWorld()
     shake *= Math.exp(-dt * 4)
   }
+  if (punch > 0.01) {
+    rig.camera.rotateZ(Math.sin(now * 50) * punch * 0.012)
+    rig.camera.updateMatrixWorld()
+    punch *= Math.exp(-dt * 14)
+  }
+  numbers = numbers.filter(n => game.time - n.at < 0.75)
   const burning = fires(game)
   if (view.gpu) effects.prepare(scene, rig.camera, now, false, null, null, burning)
   view.draw(rig.camera, false)
   ctx.clearRect(0, 0, innerWidth, innerHeight)
   effects.draw(ctx, rig.camera, innerWidth, innerHeight, now, false, burning.find(f => f.fire))
-  drawHUD(ctx, game, rig.camera, input, hitAt, game.player.flight || game.spectator || replay ? null : rig.pick(game, input.pixel()).point, killAt, hearing.list(game, rig.ground.yaw), headAt)
+  drawHUD(ctx, game, rig.camera, input, hitAt, own ? rig.pick(game, input.pixel()) : null, killAt, hearing.list(game, rig.ground.yaw), headAt, numbers)
   if (finishAt === null || now - finishAt > 1.6) ui.update()
 }
 

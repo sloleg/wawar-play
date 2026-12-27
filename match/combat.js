@@ -1,5 +1,5 @@
 import {scatter, shot, bodyPoint} from '../aim.js'
-import {aiming, attackSurfaces, bearing, distance, enemies, fortBlast, forward, guns, headshot, roles, healing, healRadius, healCooldown, playerRespawn, respawnDelay, vec} from './rules.js'
+import {aiming, attackSurfaces, bearing, distance, enemies, fortBlast, forward, guns, headshot, roles, healing, healRadius, healCooldown, playerRespawn, respawnDelay, vec, wound} from './rules.js'
 
 export function canAct(game, actor) {
   return game.winner === null && actor.hp > 0 && !actor.flight && !actor.launchAt
@@ -65,7 +65,8 @@ export function reload(game, actor) {
   const gun = guns[actor.weapon]
   if (!canAct(game, actor) || actor.reloadAt || actor.ammo[actor.weapon] === gun.size) return
   actor.reloadAt = game.time + gun.reload
-  game.events.push({type: 'reload', actor, seconds: gun.reload})
+  actor.reloadFor = gun.reload
+  game.events.push({type: 'reload', actor, seconds: gun.reload, empty: !actor.ammo[actor.weapon]})
 }
 
 export function fire(game, actor, target, aimed = false) {
@@ -76,16 +77,17 @@ export function fire(game, actor, target, aimed = false) {
   actor.shotAt = game.time
   actor.fireAt = game.time + gun.interval
   actor.ammo[actor.weapon]--
-  const from = actor.pos.clone().add(vec(0, actor.crouch ? 0.98 : 1.37, 0))
+  const from = actor.pos.clone().add(vec(0, actor.act?.slide ? 0.75 : actor.crouch ? 0.98 : 1.37, 0))
   const spread = actor === game.player ? scatter(actor.weapon, {...actor, aimed}, aiming[actor.weapon]) : actor.spread
   const {climb, most} = aiming[actor.weapon]
   actor.bloom = Math.min(most, actor.bloom + climb)
-  const hit = shot(attackSurfaces(game, actor), from, target, enemies(game, actor), spread, game.random, gun.range)
-  game.events.push({type: 'shot', actor, from, aimed, target: target.clone(), ...hit})
-  if (hit.victim) hurt(game, actor, hit.victim, gun.damage * (hit.part === 'head' ? headshot : 1), actor.weapon, hit.part)
+  const hit = shot(attackSurfaces(game, actor), from, target, enemies(game, actor), spread, game.random)
+  const flown = from.distanceTo(hit.point)
+  const damage = hit.victim && game.time >= hit.victim.shieldUntil ? wound(gun, gun.damage * (hit.part === 'head' ? headshot : 1), flown) : 0
+  game.events.push({type: 'shot', actor, from, aimed, target: target.clone(), damage, ...hit})
+  if (hit.victim) hurt(game, actor, hit.victim, damage, actor.weapon, hit.part)
   if (hit.base === 1 - actor.team) {
-    // How far a round still counts is up to the weapon: beyond its range it hits nothing.
-    damageFort(game, actor, hit.base, game.bases[hit.base].net ? gun.damage : gun.fort, actor.weapon)
+    damageFort(game, actor, hit.base, wound(gun, game.bases[hit.base].net ? gun.damage : gun.fort, flown), actor.weapon)
   }
   if (!actor.ammo[actor.weapon]) reload(game, actor)
   return hit

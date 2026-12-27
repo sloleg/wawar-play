@@ -73,13 +73,13 @@ export async function buildIsland(renderer){
  const {block,garages,stop}=district(images)
  const make={block:()=>block.clone(),garages:()=>garages.clone(),stop:()=>stop.clone(),house:()=>farmhouse(false),ruin:()=>farmhouse(true),barn,tower,truck,apc:()=>apc('blue'),wreck:()=>apc('wreck'),bags:()=>bags(4.4),crate,radio,container:()=>container(R()*4|0),jersey:()=>new T.Mesh(jerseyGeo,mat('panel',0xb4b0a4)),fort:x=>fort(x<0?1:0)}
  const lift=hills?.ground??(()=>0),boxes=hills?steps(P.solids()).map(hills.seat):P.solids(),objects=[],plinths=[],shoot=[],barriers=[],hidden=new T.MeshBasicMaterial({visible:false}),unit=new T.BoxGeometry(1,1,1),solids=[]
- const stuff={container:'metal',truck:'metal',apc:'metal',barrel:'metal',scrap:'metal',wreck:'metal',radio:'metal',stop:'metal',fort:'metal',crane:'metal',crate:'wood',bags:'dust',tree:'wood'}
+ const stuff={pallets:'wood',container:'metal',truck:'metal',apc:'metal',barrel:'metal',scrap:'metal',wreck:'metal',radio:'metal',stop:'metal',fort:'metal',crane:'metal',crate:'wood',bags:'dust',tree:'wood'}
  function solid(s,thin=false){
-  barriers.push({x:s.x,z:s.z,y:s.y??0,low:s.low??s.y??0,w:s.w,d:s.d,a:s.a,h:s.h,kind:s.kind,material:stuff[s.kind]??'concrete'})
+  barriers.push({x:s.x,z:s.z,y:s.y??0,low:s.low??s.y??0,w:s.w,d:s.d,a:s.a,h:s.h,kind:s.kind,n:s.n,material:stuff[s.kind]??'concrete'})
   const m=new T.Mesh(unit,hidden);m.scale.set(s.w,s.h,s.d);m.position.set(s.x,(s.y??0)+s.h/2,s.z);m.rotation.y=s.a;m.userData.thin=thin;if(renderer)root.add(m);shoot.push(m)
   if(!s.air)solids.push({x0:-s.w/2,x1:s.w/2,z0:-s.d/2,z1:s.d/2,y0:s.low??0,y1:(s.y??0)+s.h,cx:s.x,cz:s.z,c:Math.cos(s.a),s:Math.sin(s.a)})
  }
- for(const [n,s] of boxes.entries()){solid(s,s.kind==='crane');if(hills&&s.drop>.12&&s.w*s.d>40)plinths.push(boxGeo(s.w-.3,s.drop+.4,s.d-.3).rotateY(s.a).translate(s.x,s.y-s.drop/2-.16,s.z));if(props&&swap(s,n,props))continue;if(!make[s.kind]||s.kind==='fort'&&!renderer)continue;const o=make[s.kind](s.x);o.position.set(s.x,s.y??0,s.z);o.rotation.y=s.a;objects.push([s,o]);o.traverse(q=>{if(q.isMesh)q.castShadow=q.receiveShadow=true});root.add(o)}
+ for(const [n,s] of boxes.entries()){if(props)s.n=n;solid(s,s.kind==='crane');if(hills&&s.drop>.12&&s.w*s.d>40)plinths.push(boxGeo(s.w-.3,s.drop+.4,s.d-.3).rotateY(s.a).translate(s.x,s.y-s.drop/2-.16,s.z));if(props&&swap(s,n,props))continue;if(!make[s.kind]||s.kind==='fort'&&!renderer)continue;const o=make[s.kind](s.x);o.position.set(s.x,s.y??0,s.z);o.rotation.y=s.a;objects.push([s,o]);o.traverse(q=>{if(q.isMesh)q.castShadow=q.receiveShadow=true});root.add(o)}
  if(plinths.length)root.add(solidMesh(plinths,mat('panel',0x9b978a)))
  for(const [x,y,a] of P.cranes){const o=crane(),[X,Z]=toWorld(x,y);o.position.set(X,lift(X,Z)-.05,Z);o.rotation.y=a*RAD;root.add(o)}
  for(const [x,y,a,k] of P.barges){const o=barge(k),[X,Z]=toWorld(x,y);o.position.set(X,WATER+.5,Z);o.rotation.y=a*RAD;root.add(o);solid({x:X,z:Z,w:38*k,d:7.2*k,h:1.6,a:a*RAD,air:true,kind:'container'})}

@@ -122,7 +122,7 @@ export function buildModels(scene, gpu, game, places = forts) {
   function dress(u) {
     const kind = u.role === 'fox' ? 'fox' : u.team ? 'enemy' : 'player'
     // The plain models know no medic in the enemy's colours.
-    const model = gpu ? trooper(kind, !!u.team) : soldier(u.team ? 'enemy' : kind)
+    const model = gpu ? trooper(u.role, !!u.team) : soldier(u.team ? 'enemy' : kind)
     if (u.role === 'heavy') model.root.scale.set(1.13, 1.04, 1.13)
     scene.add(dynamic(model.root, true))
     if (u.role === 'pilot') {
@@ -167,7 +167,20 @@ export function buildModels(scene, gpu, game, places = forts) {
   box(mine, 0xe7a342, 0, 0.15, 0, 0.12, 0.025, 0.12)
   const grenade = new T.Mesh(new T.SphereGeometry(0.13, 9, 7), new T.MeshStandardMaterial({color: 0x555d35}))
 
-  function update(match, now, frame, hidePlayer, collapse, goal) {
+  // Far soldiers are drawn from fewer triangles and move at a lower rate: each has his turn, so the work is spread over the frames.
+  let turnOf = 0
+  const seen = new T.Vector3()
+  function distant(model, actor, eye, ahead, zoom) {
+    if (!eye || !model.detail) return false
+    const d = seen.copy(eye).distanceTo(actor.pos), size = d * zoom, level = size < 11 ? 0 : size < 32 ? 1 : 2
+    model.detail(level)
+    // Behind the camera only the shadow and the steps are left of him.
+    const every = d < 10 ? 1 : ahead && seen.set(actor.pos.x - eye.x, 0, actor.pos.z - eye.z).dot(ahead) < -4 ? 3 : d < 26 ? 1 : d < 60 ? 2 : 3
+    return (turnOf + actor.id) % every > 0
+  }
+  // `sight` is the point under the crosshair, `eye` the place of the camera, `zoom` below 1 while the sights bring things nearer.
+  function update(match, now, frame, hidePlayer, collapse, goal, sight = null, eye = null, ahead = null, zoom = 1) {
+    turnOf++
     preview(match.player, goal, match.nav)
     for (const base of match.bases) {
       const t = base.hp ? 0 : clamp((base.fallAt == null ? collapse : now - base.fallAt) * 1.25, 0, 1)
@@ -219,12 +232,15 @@ export function buildModels(scene, gpu, game, places = forts) {
         }
       }
       model.equip(weapon)
+      model.aimed = actor === match.player ? !!pose.aimed : steady
+      model.sight = actor === match.player && !frame ? sight : null
       model.alert = steady || (frame?.time ?? match.time) - pose.shotAt < 1.5
       model.steady = steady
       model.heading = angleDelta(yaw, heading)
       model.speed = stopped || !hp ? 0 : pose.speed
       model.sprint = pose.sprint && model.speed > 0
       model.pitch = steady ? pose.pitch : 0
+      if (model.sight) model.pitch = actor.view ?? model.pitch
       model.leap = hp ? pose.leap : null
       model.jt = pose.jt
       model.act = hp ? pose.act : null
@@ -236,7 +252,9 @@ export function buildModels(scene, gpu, game, places = forts) {
       model.floor = actor.airborne ? pos.y : actor.raised ? actor.floor : match.nav.ground(pos.x, pos.z)
       if (hp && !frame && actor.hurtAt > (model.hurtAt ?? -10)) model.flinch?.(actor.attacker?.pos)
       model.hurtAt = actor.hurtAt
-      if (hp || root.visible) model.update(now, Math.min(1, model.speed / 3.6), crouch)
+      const later = distant(model, actor, eye, ahead, zoom) && actor !== match.player && hp && model.shown === root.visible
+      model.shown = root.visible
+      if ((hp || root.visible) && !later) model.update(now, Math.min(1, model.speed / 3.6), crouch)
       // A fallen soldier lies along the slope.
       if (!hp && !actor.raised && model.skinned && root.visible) {
         const g = match.nav.ground, d = 0.6

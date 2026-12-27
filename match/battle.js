@@ -1,7 +1,7 @@
-import {facing, startFall, startJump, turn, updateJump} from '../motion.js'
+import {angleDelta, facing, hop, startFall, startJump, turn, updateJump} from '../motion.js'
 import {obstacleBox} from '../path3.js'
 import {beginPass, beginSlide, stepPass, stepSlide} from '../vault.js'
-import {roles, pace, recovery, matchTime, squad, teams, guns, forts, fortHealth, netHealth, netSize, bearing, distance, vec, forward} from './rules.js'
+import {roles, pace, recovery, matchTime, squad, teams, guns, forts, fortHealth, netHealth, netSize, ready, bearing, distance, vec, forward} from './rules.js'
 import {fire, heal, reload, placeMine, throwGrenade, updateExplosives} from './combat.js'
 import {fly, launch, updateFlight} from './flight.js'
 import {updateBot} from './ai.js'
@@ -23,7 +23,7 @@ function spawn(game, unit) {
   const kit = roles[unit.role]
   Object.assign(unit, {
     pos, floor: pos.y, yaw: turn, speed: 0, drive: vec(), heading: turn,
-    look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, act: null, overUntil: 0, airborne: false, raised: false, held: false, steady: false, zoned: true, pendingShot: null,
+    look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, act: null, overUntil: 0, airborne: false, raised: false, held: false, steady: false, zoned: true, pendingShot: null, readyAt: 0,
     hp: kit.health, armor: kit.armor, weapon: kit.items[0],
     ammo: {rifle: guns.rifle.size, pistol: guns.pistol.size}, reloadAt: 0,
     mines: 2, grenades: kit.grenades ?? 0, useAt: 0, fireAt: 0, shieldUntil: game.time + 2.5,
@@ -64,8 +64,13 @@ export function createBattle(world, role, random = Math.random, mode = 'storm') 
       }
       if (world.rally) {
         const {x: X, z: Z} = world.rally[team]
-        const dx = side.x * (i - middle) * 1.7, dz = side.z * (i - middle) * 1.7
-        const spot = game.nav.path(X, Z, X + dx, Z + dz).at(-1) || {x: X, z: Z}
+        // A place inside a building brings him to its wall, next to a comrade: then he takes one past the end of the row.
+        let spot
+        for (const n of [i - middle, -middle - 1, middle + 1]) {
+          const dx = side.x * n * 1.7, dz = side.z * n * 1.7
+          spot = game.nav.path(X, Z, X + dx, Z + dz).at(-1) || {x: X, z: Z}
+          if (game.units.every(u => u.team !== team || distance(u.forward, spot) > 0.9)) break
+        }
         actor.forward = vec(spot.x, world.nav.ground(spot.x, spot.z), spot.z)
       }
       if (!team && role === key) game.player ??= actor
@@ -120,10 +125,14 @@ function crossing(game, player, input) {
   return !!ob
 }
 
-// On the way over an obstacle or in a slide both hands and the course are taken.
-function acting(game, player, dt) {
+// Metres past the near face of what he is crossing.
+const beyond = ({climb: {o, fwd}}, p) => (p.x - o.x) * fwd.x + (p.z - o.z) * fwd.z
+
+// On the way over an obstacle both hands and the course are taken. A slide takes only the course: he may shoot and reload.
+function acting(game, player, dt, go = true) {
   const act = player.act, p = player.pos, {x, z} = p
-  Object.assign(player, {look: null, lookUntil: 0, pendingShot: null, throwing: false, aimed: false, reloadAt: 0, pitch: 0})
+  player.throwing = false
+  if (!act.slide) Object.assign(player, {look: null, lookUntil: 0, pendingShot: null, aimed: false, reloadAt: 0, pitch: 0})
   let done
   if (act.slide) {
     const way = stepSlide(act, dt)
@@ -131,14 +140,20 @@ function acting(game, player, dt) {
     done = way === null || player.airborne || player.speed < 1.2
     player.crouch = !done
   } else {
-    done = stepPass(act, dt, p)
+    done = stepPass(act, dt, p, go)
+    // Behind the obstacle a wall stops him as it always does.
+    if (!act.up && beyond(act, p) > act.deep + 0.45 && p.y < act.climb.o.y + act.h - 0.2) {
+      const to = game.nav.slide(x, z, p.x - x, p.z - z, p.y + 0.18)
+      p.x = to.x
+      p.z = to.z
+    }
     player.speed = Math.hypot(p.x - x, p.z - z) / dt
     player.heading = act.yaw
     player.floor = p.y
     if (done) {
       player.floor = p.y = game.nav.support(p.x, p.z, p.y + 0.18, 0.28)
       player.raised = p.y > game.nav.ground(p.x, p.z) + 0.02
-      player.speed = act.up ? 1 : Math.max(3, act.speed)
+      player.speed = act.up ? 1.6 : Math.max(3, act.speed)
     }
   }
   if (!done) return
@@ -146,18 +161,39 @@ function acting(game, player, dt) {
   player.act = null
 }
 
+// The legs: a run, a sprint, a crouched walk, steering in the air.
+function walk(game, player, input, dir, dt) {
+  const {aimed} = input
+  player.sprint = !!(input.run && !aimed && game.time >= player.runAt && dir.lengthSq())
+  player.crouch = !!input.crouch && !player.sprint
+  // After a jump out of a slide he flies on even with no key held.
+  player.coast = !!player.coast && !!player.leap && player.jt < hop[player.leap].touch
+  if (player.sprint) player.readyAt = Math.max(player.readyAt, game.time + ready.sprint)
+  const speed = pace(player.role, player.sprint) * (player.crouch ? 0.51 : aimed ? 0.6 : 1)
+  // Legs need a moment to pick up speed and to stop, so the body has something to lean against.
+  const drive = player.drive, want = player.coast && !dir.lengthSq() ? drive.clone() : dir.multiplyScalar(speed), change = want.clone().sub(drive)
+  const braking = want.lengthSq() < drive.lengthSq() || want.dot(drive) < 0
+  // In the air the player steers at once, or a hop onto a box would fail.
+  drive.add(player.airborne ? change : change.clampLength(0, (braking ? 36 : 28) * dt))
+  const wish = drive.length(), {x, z} = player.pos
+  move(game, player, wish ? drive.clone().divideScalar(wish) : drive, wish * dt, dt)
+  // A wall takes the speed away.
+  if (player.speed < wish * 0.98) drive.set(player.pos.x - x, 0, player.pos.z - z).divideScalar(dt)
+}
+
 function control(game, player, input, dt) {
   if (player.flight || player.launchAt) return updateFlight(game, player, input, dt)
-  if (player.act) return acting(game, player, dt)
+  if (player.act && !player.act.slide) return acting(game, player, dt, !!(input.forward || input.side))
   const {yaw = 0, aimed, item} = input
   if (item || aimed || input.cancel || input.reload) player.pendingShot = null
   const target = input.fire ? input.target : player.pendingShot
   player.pendingShot = null
   player.aimed = !!aimed
-  if (item && roles[player.role].items.includes(item)) {
+  if (item && roles[player.role].items.includes(item) && (guns[item] || !player.act)) {
     if (guns[item]) player.throwing = false
     if (guns[item] && player.weapon !== item) {
       player.weapon = item
+      player.readyAt = game.time + ready.swap
       player.reloadAt = 0
     }
     if (item === 'fpv' && player.droneAt <= game.time && !player.leap) return launch(game, player, yaw)
@@ -169,31 +205,30 @@ function control(game, player, input, dt) {
   if (input.reload) reload(game, player)
   const dir = forward(yaw).multiplyScalar(input.forward || 0)
     .addScaledVector(forward(yaw - Math.PI / 2), input.side || 0).clampLength(0, 1)
-  if (input.jump && !player.crouch && !crossing(game, player, input)) startJump(player, player.speed, player.sprint)
+  // A jump breaks off the slide and keeps its speed.
+  const slid = input.jump && player.act
+  if (slid) {
+    player.drive = forward(slid.yaw).multiplyScalar(player.speed)
+    player.act = null
+    player.crouch = false
+    player.coast = true
+  }
+  if (input.jump && !player.crouch && !crossing(game, player, input)) startJump(player, player.speed, player.sprint || !!slid)
   else if (player.overUntil) game.time < player.overUntil ? crossing(game, player, input) : player.overUntil = 0
   if (input.slide && player.sprint && !player.leap && player.speed > 4.6) player.act = Object.assign(beginSlide(), {yaw: player.heading, speed: player.speed})
-  if (player.act) return acting(game, player, dt)
+  if (player.act && !player.act.slide) return acting(game, player, dt)
   // A shot breaks the run at once, and it goes on shortly after the trigger is released.
   if (target && !player.throwing && !player.reloadAt) player.runAt = game.time + 0.25
-  player.sprint = !!(input.run && !aimed && game.time >= player.runAt && dir.lengthSq())
-  player.crouch = !!input.crouch && !player.sprint
-  const speed = pace(player.role, player.sprint) * (player.crouch ? 0.51 : aimed ? 0.6 : 1)
-  // Legs need a moment to pick up speed and to stop, so the body has something to lean against.
-  const drive = player.drive, want = dir.multiplyScalar(speed), change = want.clone().sub(drive)
-  const braking = want.lengthSq() < drive.lengthSq() || want.dot(drive) < 0
-  // In the air the player steers at once, or a hop onto a box would fail.
-  drive.add(player.airborne ? change : change.clampLength(0, (braking ? 36 : 28) * dt))
-  const wish = drive.length(), {x, z} = player.pos
-  move(game, player, wish ? drive.clone().divideScalar(wish) : drive, wish * dt, dt)
-  // A wall takes the speed away.
-  if (player.speed < wish * 0.98) drive.set(player.pos.x - x, 0, player.pos.z - z).divideScalar(dt)
+  if (player.act) {
+    player.sprint = false
+    acting(game, player, dt)
+  } else walk(game, player, input, dir, dt)
+  player.pitch = aimed ? -(input.pitch ?? 0) : 0
   // Keep the torso trained on the sight between shots. Feet still follow
   // the actual displacement, including strafing and sliding along a wall.
   if (player.sprint) player.lookUntil = 0
-  player.pitch = aimed ? -(input.pitch ?? 0) : 0
-  if (aimed) player.look = yaw
-  else if (target && !player.sprint) player.look = bearing(player.pos, target)
-  else if (game.time >= player.lookUntil) player.look = null
+  // On foot he always looks where the camera looks, so the weapon is ready for a shot in any direction. A sprint goes where it goes.
+  player.look = player.sprint ? null : game.time < player.lookUntil && player.useAt > game.time ? player.look : target && !aimed && !player.throwing ? bearing(player.pos, target) : yaw
   if (!target || player.sprint) return
   if (player.throwing) {
     if (input.pressed) {
@@ -205,7 +240,9 @@ function control(game, player, input, dt) {
   if (game.time < player.useAt || game.time < player.fireAt || player.reloadAt) return
   // Preserve a quick overhead click while turning, as in the mission.
   // Shoulder shots always use the reticle sampled at the instant of the click.
-  if (!aimed && !facing(player.yaw, player.look)) player.pendingShot = target
+  // Sitting in a slide he cannot turn round to shoot behind him.
+  const behind = player.act && Math.abs(angleDelta(player.act.yaw, player.look)) > 1.9
+  if (behind || game.time < player.readyAt || !aimed && !facing(player.yaw, player.look)) player.pendingShot = target
   else if (fire(game, player, target, aimed)) player.lookUntil = game.time + 1.25
 }
 
@@ -242,9 +279,10 @@ export function advance(game, input, dt) {
     }
     if (actor === game.player) control(game, actor, input, dt)
     else updateBot(game, actor, dt, move)
-    actor.steady = actor.look != null && !actor.sprint && !actor.flight && !actor.launchAt
+    // The player looks ahead even when he is at ease; only a fight or the sights make him steady.
+    actor.steady = (actor === game.player ? actor.aimed || game.time < actor.lookUntil : actor.look != null) && !actor.sprint && !actor.flight && !actor.launchAt
     if (actor.look != null || actor.speed > 0) {
-      actor.yaw = turn(actor.yaw, actor.look ?? actor.heading, dt, actor.steady)
+      actor.yaw = turn(actor.yaw, actor.look ?? actor.heading, dt, actor.look != null)
     }
     if (game.winner !== null || game.replay) return
   }

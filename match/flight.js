@@ -39,7 +39,7 @@ function record(game, flight) {
     time: game.time, pos: flight.pos.clone(), yaw: flight.yaw, velocity: flight.velocity.clone(), landed: flight.landed,
     units: game.units.map(u => ({
       pos: u.pos.clone(), yaw: u.yaw, hp: u.hp, crouch: u.crouch, weapon: u.weapon,
-      heading: u.heading, speed: u.speed, sprint: u.sprint, steady: u.steady, shotAt: u.shotAt,
+      heading: u.heading, speed: u.speed, sprint: u.sprint, steady: u.steady, aimed: u.aimed, shotAt: u.shotAt,
       pitch: u.pitch, leap: u.leap, jt: u.jt, act: u.act && {...u.act}
     }))
   })

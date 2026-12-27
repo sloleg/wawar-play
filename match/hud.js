@@ -1,11 +1,12 @@
 import {drawTransmission} from '../transmission.js'
 import {instruments} from './instruments.js'
 import {bodyPoint, crosshair, scatter} from '../aim.js'
+import {makeReticle} from './reticle.js'
 import {drawHearing} from './hearing.js'
 import {border, objective} from './front.js'
-import {aiming, netHealth, roles, teams, clamp, distance, vec} from './rules.js'
+import {aiming, attackSurfaces, guns, netHealth, roles, teams, clamp, distance, vec} from './rules.js'
 
-let spread = 14
+const reticle = makeReticle()
 
 // The edge of a zone on the ground, found once for every point.
 const rims = new WeakMap()
@@ -59,7 +60,16 @@ function drawPoints(ctx, game, origin, project, w, top, bottom, taken) {
   ctx.font = '700 12px Inter'
 }
 
-export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1, heard = [], headTime = -1) {
+// Something between the weapon and the point under the crosshair: where the round will really go, in pixels from the crosshair.
+function hidden(game, player, point, project, x, y) {
+  const from = vec(player.pos.x, player.pos.y + (player.crouch ? 0.98 : 1.37), player.pos.z), wall = attackSurfaces(game, player).firstHit(from, point)
+  const gap = wall ? (1 - wall.t) * from.distanceTo(point) : 0
+  if (gap < 0.45) return null
+  const q = project(from.lerp(point, wall.t))
+  return q ? {x: q.x - x, y: q.y - y} : {x: 0, y: 0}
+}
+
+export function drawHUD(ctx, game, camera, input, hitTime, sight, killTime = -1, heard = [], headTime = -1, numbers = []) {
   if (game.replay || game.winner !== null) return
   const w = innerWidth, h = innerHeight
   const player = game.player
@@ -144,35 +154,25 @@ export function drawHUD(ctx, game, camera, input, hitTime, pick, killTime = -1, 
   else if (!game.spectator) {
     if (player.hp) drawHearing(ctx, w, h, heard)
     const {x,y} = input.pixel()
-    // The bars show where the next round may go.
-    const wide = !pick ? 5 : crosshair(scatter(player.weapon, {...player, aimed: input.aiming}, aiming[player.weapon]), camera, origin, pick, h)
-    spread += (wide - spread) * 0.3
-    const gap = Math.max(5, spread)
-    ctx.translate(x, y)
-    // Every mark has a dark edge, so it reads against the sky too.
-    ctx.shadowBlur = 0
-    const mark = (color, from, to, slant, width = 2) => {
-      ctx.beginPath()
-      for (let i = 0; i < 4; i++) {
-        ctx.moveTo(from, slant ? from : 0)
-        ctx.lineTo(to, slant ? to : 0)
-        ctx.rotate(Math.PI / 2)
-      }
-      ctx.strokeStyle = '#000000a0'
-      ctx.lineWidth = width + 2
-      ctx.stroke()
-      ctx.strokeStyle = color
-      ctx.lineWidth = width
-      ctx.stroke()
+    // What a round took from the enemy rises over the place it hit.
+    for (const {at, pos, value, head, side} of numbers) {
+      const age = game.time - at, p = age >= 0 && project(pos)
+      if (!p) continue
+      ctx.globalAlpha = clamp((0.75 - age) * 4, 0, 1)
+      ctx.fillStyle = head ? '#ffc93c' : '#fff'
+      ctx.font = `800 ${Math.round((head ? 21 : 17) * (1 + 0.5 * Math.max(0, 1 - age * 9)))}px Inter`
+      ctx.fillText(value, p.x + 26 + side * 34, p.y - 14 - 46 * age)
     }
-    mark(player.throwing ? '#eda330' : '#fff', gap, gap + 9, false)
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(-1.5, -1.5, 3, 3)
-    // White for a hit, yellow for the head, larger and red for a kill. Both wait for the round to arrive.
-    const hit = game.time - hitTime, kill = game.time - killTime
-    if (kill >= 0 && kill < 0.5) mark('#ff5a3c', 7, 17 + 5 * Math.max(0, 1 - kill * 6), true, 3)
-    else if (hit >= 0 && hit < 0.3 && headTime === hitTime) mark('#ffc93c', 6, 15 + 4 * Math.max(0, 1 - hit * 9), true, 3)
-    else if (hit >= 0 && hit < 0.22) mark('#fff', 6, 12 + 4 * Math.max(0, 1 - hit * 9), true)
+    ctx.globalAlpha = 1
+    ctx.translate(x, y)
+    ctx.shadowBlur = 0
+    reticle.draw(ctx, game, {
+      // The bars show where the next round may go.
+      wide: sight ? crosshair(scatter(player.weapon, {...player, aimed: input.aiming}, aiming[player.weapon]), camera, origin, sight.point, h) : 5,
+      aimed: input.aiming, sight, size: guns[player.weapon].size,
+      blocked: sight && hidden(game, player, sight.point, project, x, y),
+      hit: game.time - hitTime, kill: game.time - killTime, head: headTime === hitTime
+    })
   }
   ctx.restore()
 }

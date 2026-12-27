@@ -3,6 +3,9 @@
 import {Box3, Ray, Vector3} from './three.js'
 import {hitSoldier} from './zones.js'
 
+// Rounds have no limit of range. This is only longer than any map, for the search along the line.
+export const reach = 400
+
 const point = new Vector3()
 const box = new Box3()
 
@@ -70,7 +73,7 @@ export function sight(nav, camera, pixel, width, height, targets, skip = 0) {
   const direction = new Vector3(2 * pixel.x / width - 1, 1 - 2 * pixel.y / height, 0.5)
     .unproject(camera).sub(origin).normalize()
   origin.addScaledVector(direction, skip)
-  return traceSegment(nav, origin, origin.clone().addScaledVector(direction, 110), targets)
+  return traceSegment(nav, origin, origin.clone().addScaledVector(direction, reach), targets)
 }
 
 // Degrees of spread: from the hip, added by running, by each round of a burst (up to
@@ -81,12 +84,12 @@ export const accuracy = {
 }
 
 // The spread in radians. Wider on the move, in the air and in a long burst.
-export function scatter(weapon, {speed = 0, aimed = false, crouch = false, airborne = false, bloom = 0}, g = accuracy[weapon]) {
+export function scatter(weapon, {speed = 0, aimed = false, crouch = false, airborne = false, bloom = 0, act = null}, g = accuracy[weapon]) {
   const run = Math.min(1, speed / 4.1)
   const degrees = aimed
     ? g.sight + 0.35 * run + (airborne ? 1.5 : 0) + bloom * 0.14
     : g.hip + g.run * run + (airborne ? 3 : 0) + bloom
-  return degrees * (crouch ? 0.62 : 1) * Math.PI / 180
+  return degrees * (crouch && !act ? 0.62 : 1) * Math.PI / 180
 }
 
 // Pixels between the crosshair centre and its bars for this spread.
@@ -95,10 +98,8 @@ export function crosshair(spread, camera, from, point, height) {
   return Math.min(height * 0.2, 4 + Math.tan(spread) * from.distanceTo(point) / eye * height / 2 / Math.tan(camera.fov * Math.PI / 360))
 }
 
-export function shot(nav, from, target, targets, spread = 0, random = Math.random, range = 95) {
-  const direction = target.clone().sub(from)
-  const distance = direction.length()
-  direction.normalize()
+export function shot(nav, from, target, targets, spread = 0, random = Math.random) {
+  const direction = target.clone().sub(from).normalize()
   if (spread) {
     const right = new Vector3(-direction.z, 0, direction.x).normalize()
     const up = new Vector3().crossVectors(right, direction)
@@ -107,7 +108,6 @@ export function shot(nav, from, target, targets, spread = 0, random = Math.rando
     direction.addScaledVector(right, Math.cos(angle) * radius)
       .addScaledVector(up, Math.sin(angle) * radius).normalize()
   }
-  // Go a little beyond the chosen point: a body is round, and a round beside the centre meets it later.
-  const end = from.clone().addScaledVector(direction, Math.min(range, distance + 0.5))
-  return traceSegment(nav, from, end, targets)
+  // A round that misses the chosen point flies on to whatever stands behind it.
+  return traceSegment(nav, from, from.clone().addScaledVector(direction, reach), targets)
 }

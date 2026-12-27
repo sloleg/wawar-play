@@ -4,6 +4,7 @@ import {farmhouse,barn,tower} from './houses3.js';
 import {apc,truck} from './motor3.js';
 import {bags,crate,radio} from './props3.js';
 import {navigator3D} from './path3.js';
+import {fit} from './solids.js';
 import {district} from './district.js';
 import {glossAll} from './gloss.js';
 import {populate} from './woods3.js';
@@ -42,7 +43,7 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
   return normals.get(key)
  }
  const plant=images.foliage;
- const barriers=[],objects=[],trees=[],hot=[],stop=[],shadeList=[],subsets=[];
+ let shapes=[];const barriers=[],objects=[],trees=[],hot=[],stop=[],shadeList=[],subsets=[];
  const v=(x,y,z)=>new T.Vector3(x,y,z);
  const mobile=(typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches);
  const mapSize=mobile?2048:gpu?4096:3072,L=116,px=mapSize/L;
@@ -146,59 +147,59 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
    }
   }
  }
- function obstacle(x,z,w,d,a,h,material='concrete'){barriers.push({x,z,w,d,a,h,material})}
+ function obstacle(x,z,w,d,a,h,material='concrete',kind){barriers.push({x,z,w,d,a,h,material,kind})}
  function surface(p){
   let nearest=.25**2,result='dust';
-  for(const b of barriers){
+  for(const b of shapes){
    const dx=p.x-b.x,dz=p.z-b.z,c=Math.cos(b.a),s=Math.sin(b.a);
    const u=Math.max(0,Math.abs(dx*c-dz*s)-b.w/2);
    const v=Math.max(0,Math.abs(dx*s+dz*c)-b.d/2);
-   const dy=Math.max(0,-p.y,p.y-b.h);
+   const dy=Math.max(0,(b.y??0)-p.y,p.y-(b.y??0)-b.h);
    const distance=u*u+v*v+dy*dy;
    if(distance<nearest){nearest=distance;result=b.material}
   }
   return result
  }
- function place(o,x,z,a=0,w=0,d=0,h=0,shade=true,material){
+ function place(o,x,z,a=0,w=0,d=0,h=0,shade=true,material,kind){
   o.position.set(x,0,z);o.rotation.y=a;scene.add(o);objects.push(o);
   if(w){
-   obstacle(x,z,w,d,a,h,material);
+   obstacle(x,z,w,d,a,h,material,kind);
    if(shade)shadeList.push([x,z,w*.85,d*.86,-a])
   }
   return o
  }
- function building(o,x,z,w,d,h,a=0){
-  place(o,x,z,a,w+.24,d+.24,h);
+ function building(kind,o,x,z,w,d,h,a=0){
+  place(o,x,z,a,w+.24,d+.24,h,true,undefined,kind);
   patch(x,z,w*.83,d*.86,mud,a,.12);
   for(let i=0;i<2;i++)shadeList.push([x,z,w*.87,d*.89,-a]);
   stop.push({o,x,z,w,d,h,a});
  }
- building(farmhouse(true),15.8,16,11,8,6,-.15);
- building(farmhouse(false),-15.5,4,11,8,6,.22);
- building(barn(),14,-5,9,16,6.5,.04);
- building(farmhouse(true),-13,-28,11,8,6,-.18);
- building(tower(),11,-31,5.1,5.1,17,0);
- building(barn(),-32,26,9,16,6.5,-.35);
- place(farmhouse(false),38,-41,.3,11,8,6);
- place(farmhouse(true),-39,-38,.17,11,8,6);
+ building('ruin',farmhouse(true),15.8,16,11,8,6,-.15);
+ building('house',farmhouse(false),-15.5,4,11,8,6,.22);
+ building('barn',barn(),14,-5,9,16,6.5,.04);
+ building('ruin',farmhouse(true),-13,-28,11,8,6,-.18);
+ building('tower',tower(),11,-31,5.1,5.1,17,0);
+ building('barn',barn(),-32,26,9,16,6.5,-.35);
+ place(farmhouse(false),38,-41,.3,11,8,6,true,undefined,'house');
+ place(farmhouse(true),-39,-38,.17,11,8,6,true,undefined,'ruin');
  const {block,garages,stop:busStop}=district(images);
  // Keep the central road and the approach to the radio unobstructed.
  const beforeDistrict=seed;
- building(block,-17,-41,20.3,11.1,15.7,.04);
- building(block.clone(),25,-38,20.3,11.1,15.7,-.08);
- building(garages,-16.3,21,14.2,5.9,3.2,pi/2);
- building(garages.clone(),24.6,6,14.2,5.9,3.2,-pi/2);
- place(busStop,9.26,5.92,-pi/2,4.62,1.8,3,true,'metal');
+ building('block',block,-17,-41,20.3,11.1,15.7,.04);
+ building('block',block.clone(),25,-38,20.3,11.1,15.7,-.08);
+ building('garages',garages,-16.3,21,14.2,5.9,3.2,pi/2);
+ building('garages',garages.clone(),24.6,6,14.2,5.9,3.2,-pi/2);
+ place(busStop,9.26,5.92,-pi/2,4.62,1.8,3,true,'metal','stop');
  patch(8.7,5.9,1.54,3.12,mud);
  seed=beforeDistrict;
- const car=place(apc('blue'),-4.9,27.7,-.38,3.2,7.7,2.5,true,'metal');
- const target=place(apc('enemy'),3.7,1.3,2.52,3.2,7.75,2.85,true,'metal');
+ const car=place(apc('blue'),-4.9,27.7,-.38,3.2,7.7,2.5,true,'metal','apc');
+ const target=place(apc('enemy'),3.7,1.3,2.52,3.2,7.75,2.85,true,'metal','apc');
  const burnt=place(apc('wreck'),3.7,1.3,2.52);
  burnt.visible=false;
  burnt.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.multiplyScalar(.34)}});
- const lost=place(apc('wreck'),wreck.x,wreck.z,.41,3.2,7.75,2.5,true,'metal');
- const van=place(truck(),6.75,forts.length?32.6:35,-.11,2.85,7.9,3.4,true,'metal');
- const supply=place(truck(),19,-20.3,1.45,2.85,7.9,3.4,true,'metal');
+ const lost=place(apc('wreck'),wreck.x,wreck.z,.41,3.2,7.75,2.5,true,'metal','wreck');
+ const van=place(truck(),6.75,forts.length?32.6:35,-.11,2.85,7.9,3.4,true,'metal','truck');
+ const supply=place(truck(),19,-20.3,1.45,2.85,7.9,3.4,true,'metal','truck');
  place(radio(),post.x,post.z,0,1.6,.82,1.3,true,'metal');
  for(let [x,z,a,n] of [[-.35,15.4,0,5],[-3.4,16.9,1.38,3],[-1.85,34.8,-.25,4.2],[1,24.7,-.29,3.6],[-6.3,-17,.25,4.5],[6.4,-12,1.64,4]]){
   place(bags(n),x,z,a,n,.59,1,true,'dust');spot(x,z,n,.9,'#301d10c2',-a)
@@ -253,7 +254,7 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
     let zx=z+2.55*i;box(x,.64,zx,.13,1.38,.13,0x605045,.02,range(-.08,.08));
     if(i===n-1||R()<.26)continue;
     for(let k=0;k<2;k++)box(x,.45+k*.49,zx+1.275,2.6,.145,.07,0x755a41,-pi/2,range(-.06,.06));
-    obstacle(x,zx+1.275,.2,2.55,0,1.3,'wood')
+    obstacle(x,zx+1.275,.2,2.55,0,1.3,'wood','fence')
    }
  }
  const poles=[];
@@ -322,7 +323,7 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
  function tree(x,z,h,type){
   if(netted(x,z))return;
   trees.push({x,z,h,type});
-  if(h>4)obstacle(x,z,.46,.46,0,h*.8,'wood');
+  if(h>4)obstacle(x,z,.46,.46,0,h*.8,'wood','tree');
   const a=h/4;patch(x,z,a,a*1.1,leaves,.1,.39);shadeList.push([x,z,a*.8,a*.81,0])
  }
  for(const [x,z,h,type] of [[-8.5,24,11,0],[-10,29,8,1],[11.3,25.6,8.5,0],[12.9,28,10,1],[-5,12,8,1],[-7,6,9,0],[9.6,9,7,0],[6,-19,8,0],[-6,-31,10,1],[-10,34,11,2],[-8.75,16,12,2]])tree(x,z,h,type);
@@ -453,12 +454,18 @@ export async function landscape(scene,gpu,forts=[],camp=[]){
  });
  if(gpu)glossAll(scene);
  barriers.push(...forts,...camp);
- const nav=navigator3D(barriers);
+ shapes=barriers.flatMap(fit);
+ const nav=navigator3D(shapes);
+ // Grass keeps to the plain boxes, so it does not grow inside a shelter.
+ const taken=(x,z)=>Math.max(Math.abs(x),Math.abs(z))>46.62||barriers.some(b=>{
+  const X=x-b.x,Z=z-b.z,c=Math.cos(b.a),s=Math.sin(b.a);
+  return Math.abs(c*X-s*Z)<=b.w/2+.38&&Math.abs(s*X+c*Z)<=b.d/2+.38
+ });
  if(gpu){
   const wood=globalThis.floraData??await loadFlora(mobile);
   const height=(x,z)=>{const e=Math.abs(x-road(z)),t=Math.abs(x+3-.0028*(z-14)**2-Math.sin(z*.27)*.35);
    return clamp(e-3.6,0,1)*(.018*Math.sin(x*3+z)*Math.cos(z*2)+.012*Math.sin(5*z-x)-.058*Math.exp(-18*(t-1)**2)*clamp(Math.min(z,36-z),0,1))};
-  const free=(x,z)=>Math.abs(x-road(z))>3.75&&!nav.solid(x,z)&&!(z>0&&z<36&&Math.abs(Math.abs(x+3-.0028*(z-14)**2-Math.sin(z*.27)*.35)-1)<.34);
+  const free=(x,z)=>Math.abs(x-road(z))>3.75&&!taken(x,z)&&!(z>0&&z<36&&Math.abs(Math.abs(x+3-.0028*(z-14)**2-Math.sin(z*.27)*.35)-1)<.34);
   scene.userData.flora=grow(scene,wood,{trees,tufts,mobile,free,height})
  }else populate(scene,plant,trees,tufts);
  const crowns=[];scene.traverse(o=>{if(o.userData.crown)crowns.push(o)});

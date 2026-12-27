@@ -12,7 +12,7 @@ const eyeLevel = actor => actor.crouch ? 1.24 : 1.73
 export function makeCamera() {
   const camera = new PerspectiveCamera(54, 1, 0.1, 210)
   const ground = {yaw: 0, pitch: 0.08, range: ranges.usual}
-  let last = null, lastTime = 0, eyeHeight = 0, stepped = 0, reach = 1, zoom = 0, back = 0
+  let last = null, lastTime = 0, eyeHeight = 0, stepped = 0, reach = 1, zoom = 0, back = 0, rush = 0
   const controller = game => game.spectator || game.player.flight || ground
 
   function look(game, x, y, aiming, touch = false) {
@@ -56,9 +56,12 @@ export function makeCamera() {
       stepped = actor.pos.y
       reach = 1
       zoom = aiming ? 1 : 0
+      rush = 0
     } else {
       eyeHeight += (height - eyeHeight) * (1 - Math.exp(-12 * dt))
       stepped += ((actor.act?.eye ?? actor.pos.y) - stepped) * (1 - Math.exp(-18 * dt))
+      // A sprint and a slide open the view a little.
+      rush += ((actor.act?.slide ? 0.7 : actor.sprint && actor.speed > 4.6 ? 1 : 0) - rush) * (1 - Math.exp(-9 * dt))
       zoom = clamp(zoom + (aiming ? dt : -dt) / transition, 0, 1)
     }
     const pos = camera.position
@@ -114,7 +117,7 @@ export function makeCamera() {
       back = length * reach
       hide = pos.distanceTo(eye) < 0.72
       camera.rotation.set(-ground.pitch, ground.yaw, 0, 'YXZ')
-      camera.fov = 54 - 9 * t
+      camera.fov = 54 - 9 * t + 6 * rush * (1 - t)
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()

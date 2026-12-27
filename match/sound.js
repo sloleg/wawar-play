@@ -4,6 +4,19 @@ const places = {wind: [26.1, 0.055], surf: [16.62, 0.04], birds: [30.48, 0.06], 
 const grounds = ['grass', 'concrete', 'wood', 'metal']
 // Sounds of the fight. fight.mp3 holds five rifle shots, one a second, then two reloads.
 const reloads = {rifle: {at: 5, long: 1.56}, pistol: {at: 7, long: 1.58}}
+// The rifle reload goes in parts, so each click meets the hand: where a part starts in the file, its length,
+// the moment of the click inside it, and the share of the reload at which the soldier does it (RELOAD in op-weapons.js).
+const rifleParts = {
+  out: {from: 5.12, long: 0.28, click: 0.12, full: 0.293, empty: 0.235},
+  seat: {from: 6.02, long: 0.165, click: 0.03, full: 0.712, empty: 0.573},
+  bolt: {from: 6.185, long: 0.35, click: 0.075, empty: 0.82}
+}
+// Short signals: tone and moment of each note. They stay lower than the medal, so the two are not confused.
+const cues = {
+  ours: [[880, 0], [1320, 0.1]], lost: [[880, 0], [590, 0.13]], open: [[700, 0], [1050, 0.09], [1400, 0.18]],
+  heal: [[1050, 0], [1250, 0.12]], battery: [[1900, 0]],
+  win: [[700, 0], [880, 0.16], [1050, 0.32], [1400, 0.5]], loss: [[880, 0], [700, 0.2], [520, 0.42]]
+}
 
 // How a boot sounds on each kind of ground.
 const boots = {
@@ -80,7 +93,7 @@ export function soundEffects(button) {
   mark()
 
   // Distance makes a sound quieter, duller and later. The side comes from the camera.
-  function play(camera, point, {buffer = record, from = 0, long, rate = 1, loud, tone = 18000, wait = 0, fade = 0, carry = 0.13, echo = 0, ring = 0}) {
+  function play(camera, point, {buffer = record, from = 0, long, rate = 1, loud, tone = 18000, wait = 0, fade = 0, carry = 0.13, echo = 0, ring = 0, trim = 0}) {
     if (!on || !audio || !buffer) return
     const at = camera.position, away = at.distanceTo(point)
     const volume = loud / (1 + away * carry)
@@ -99,6 +112,11 @@ export function soundEffects(button) {
     pan.pan.value = side * 0.75
     gain.gain.setValueAtTime(volume, start)
     if (fade) gain.gain.exponentialRampToValueAtTime(0.0001, start + fade)
+    // A part cut out of a recording ends without a click.
+    if (trim) {
+      gain.gain.setValueAtTime(volume, start + long / rate - trim)
+      gain.gain.linearRampToValueAtTime(0, start + long / rate)
+    }
     source.connect(filter).connect(gain).connect(pan).connect(out)
     if (echo) {
       const send = audio.createGain()
@@ -106,7 +124,14 @@ export function soundEffects(button) {
       pan.connect(send).connect(hall)
     }
     source.start(start, from, long)
+    return {source, gain}
   }
+  // Whether something solid stands between the ears and a sound near the ground.
+  function behind(camera, point, nav) {
+    return !!nav && camera.position.distanceTo(point) > 2.5 && nav.blocked(camera.position, point.clone().setY(point.y + 0.9))
+  }
+  // Reloads that still sound, by soldier: a broken off reload falls silent.
+  const busy = new Map()
 
   // Every drone in the air has a voice: two motors slightly out of tune and the hiss of the blades.
   const voices = new Map()
@@ -159,7 +184,7 @@ export function soundEffects(button) {
       .sort((a, b) => a.away - b.away).slice(0, 4) : []
     for (const id of voices.keys()) if (!near.some(d => d.id === id)) silence(id)
     const t = audio.currentTime, m = camera?.matrixWorld.elements
-    for (const {id, pos, velocity, own, away} of near) {
+    for (const {id, pos, velocity, own, foe, away} of near) {
       if (!voices.has(id)) voices.set(id, voice(190))
       const v = voices.get(id), at = camera.position
       if (t >= v.checkAt) {
@@ -171,7 +196,7 @@ export function soundEffects(button) {
       for (const {pitch: p, ratio} of v.tones) p.setTargetAtTime(pitch * ratio, t, 0.07)
       v.band.frequency.setTargetAtTime(pitch * 9, t, 0.07)
       v.filter.frequency.setTargetAtTime(v.muffled ? 700 : Math.max(900, 6500 / (1 + away * 0.05)), t, 0.1)
-      v.gain.gain.setTargetAtTime((away < 1 ? 0.1 : 0.34 / (1 + away * 0.1)) * (own ? 0.8 : 1), t, 0.09)
+      v.gain.gain.setTargetAtTime((away < 1 ? 0.1 : 0.34 / (1 + away * 0.1)) * (own ? 0.8 : foe ? 1.15 : 0.6), t, 0.09)
       v.pan.pan.setTargetAtTime(away < 1 ? 0 : 0.75 * ((pos.x - at.x) * m[0] + (pos.y - at.y) * m[1] + (pos.z - at.z) * m[2]) / away, t, 0.05)
     }
   }
@@ -271,22 +296,46 @@ export function soundEffects(button) {
     voice.onended = () => pan.disconnect()
   }
 
-  let last = -1
+  // Steps of the others are a warning, not a background: only the two nearest enemies and the nearest friend
+  // are heard, and nobody from beyond `reach` metres. Gives how much of the step is left.
+  const walkers = new Map()
+  function tread(who, foe, away, reach) {
+    const t = audio.currentTime
+    let nearer = 0
+    walkers.set(who, {foe, away, t})
+    for (const [other, w] of walkers) {
+      if (t - w.t > 0.8) walkers.delete(other)
+      else if (other !== who && w.foe === foe && w.away < away) nearer++
+    }
+    return away < reach && nearer < (foe ? 2 : 1) ? 1 - (away / reach) ** 2 : 0
+  }
+
+  let last = -1, lastStep = -1
   return {
     wake,
     motors,
     nature,
-    step(camera, point, run, own, ground, soft) {
+    // An enemy is louder than a friend and duller behind a wall.
+    step(camera, point, run, own, ground, soft, foe, nav, who) {
+      if (!on || !audio) return
+      // The camera stands four metres behind the player. An enemy is heard as far as his arc is shown on the screen.
+      const reach = 4 + (soft || !foe ? 8 : run ? 25 : 17)
+      const near = own ? 0.42 : (foe ? 1.2 : 0.45) * tread(who, foe, camera.position.distanceTo(point), reach)
+      if (!near) return
+      const muffled = !own && behind(camera, point, nav)
       if (steps) {
-        const kind = Math.max(0, grounds.indexOf(ground)), i = Math.floor(Math.random() * 5)
+        const kind = Math.max(0, grounds.indexOf(ground))
+        let i = Math.floor(Math.random() * 5)
+        if (i === lastStep) i = (i + 1) % 5
+        lastStep = i
         // The last step on wood begins late in the file.
         const late = kind === 2 && i === 4 ? 0.115 : 0
         play(camera, point, {buffer: steps, from: (kind * 5 + i) * 0.45 + late, long: 0.36 - late, rate: (run ? 1.08 : 0.97) * (0.95 + Math.random() * 0.1),
-          loud: (soft ? 0.16 : run ? 0.65 : 0.36) * (own ? 0.6 : 1)})
+          loud: (soft ? 0.16 : run ? 0.65 : 0.36) * near * (muffled ? 0.7 : 1), tone: muffled ? 800 : 18000})
         return
       }
       const {tone, rate, long, loud, ring, scuff} = boots[ground] ?? boots.grass
-      const k = (soft ? 0.1 : run ? 0.42 : 0.24) * (own ? 0.6 : 1) * loud, vary = 0.88 + Math.random() * 0.24
+      const k = (soft ? 0.1 : run ? 0.42 : 0.24) * near * loud, vary = 0.88 + Math.random() * 0.24
       play(camera, point, {buffer: noise, from: Math.random() * 0.8, long, rate: rate * vary, loud: k, tone: tone * vary, fade: long * 0.95, ring})
       // the sole rolls off a moment after the heel
       if (scuff) play(camera, point, {buffer: noise, from: Math.random() * 0.8, long: 0.1, rate: 1.1 * vary, loud: k * scuff, tone: 3200, fade: 0.09, wait: run ? 0.05 : 0.09})
@@ -314,25 +363,93 @@ export function soundEffects(button) {
       if (!pistol && away > 30) play(camera, point, {buffer: noise, from: Math.random() * 0.5, long: 0.3, rate: 0.3, loud: 0.5 * Math.min(1, (away - 30) / 40),
         tone: 900, fade: 0.26, carry: 0.05, echo: 0.6})
     },
-    reload(camera, point, weapon, seconds) {
-      const {at, long} = reloads[weapon] ?? reloads.rifle
-      play(camera, point, {from: at, long, rate: long / (seconds * 0.94), loud: 0.55})
+    reload(camera, actor, seconds, empty) {
+      const {pos, weapon} = actor, parts = []
+      if (weapon === 'pistol') {
+        const {at, long} = reloads.pistol
+        parts.push(play(camera, pos, {from: at, long, rate: long / (seconds * 0.94), loud: 0.55}))
+      } else for (const {from, long, click, ...at} of Object.values(rifleParts)) {
+        const share = empty ? at.empty : at.full
+        if (share) parts.push(play(camera, pos, {from, long, loud: 0.55, wait: Math.max(0, share * seconds - click), trim: 0.02}))
+      }
+      busy.set(actor, parts.filter(Boolean))
     },
-    impact(camera, point, surface, wait) {
+    // Called every frame: whoever drops the reload stops its sound too.
+    hands(units) {
+      for (const u of units) {
+        if (!busy.has(u) || u.reloadAt && u.hp) continue
+        const t = audio?.currentTime
+        for (const {source, gain} of busy.get(u)) {
+          gain.gain.cancelScheduledValues(t)
+          gain.gain.setTargetAtTime(0, t, 0.015)
+          source.stop(t + 0.08)
+        }
+        busy.delete(u)
+      }
+    },
+    // `own`: the player's round. He hears that it struck a man at any distance.
+    impact(camera, point, surface, wait, own) {
       const hard = surface === 'metal', wet = surface === 'hit' || surface === 'water'
-      play(camera, point, {buffer: noise, from: Math.random() * 0.8, long: 0.2, rate: hard ? 1.5 : 0.7, loud: hard ? 0.3 : 0.2,
-        tone: hard ? 6500 : wet ? 700 : 1700, wait, fade: hard ? 0.09 : 0.13})
+      play(camera, point, {buffer: noise, from: Math.random() * 0.8, long: 0.2, rate: hard ? 1.5 : 0.7, loud: hard ? 0.3 : own && surface === 'hit' ? 0.5 : 0.2,
+        tone: hard ? 6500 : wet ? 700 : 1700, wait, fade: hard ? 0.09 : 0.13, carry: own && surface === 'hit' ? 0.02 : 0.13})
     },
     // A short ring of the helmet, only for the player's own shots.
     helmet(camera, point, wait) {
       play(camera, point, {buffer: noise, from: Math.random() * 0.8, long: 0.16, rate: 1, loud: 2, tone: 2300, ring: 9, wait, fade: 0.15, carry: 0.03})
     },
     // A grenade cracks, a mine thuds under the soil, a drone booms, a stronghold roars.
-    blast(camera, point, kind = 'fpv', wait = 0) {
-      const {low, body, loud, crack} = booms[kind] ?? booms.fpv
-      play(camera, point, {buffer: noise, long: 1, rate: low, loud: 1.6 * loud, tone: body, fade: 0.48 / low, carry: 0.07, echo: 1, wait})
-      play(camera, point, {from: 4, long: 0.8, rate: crack, loud: 1.1 * loud, tone: 2600 * crack / 0.42, carry: 0.09, echo: 0.7, wait})
+    blast(camera, point, kind = 'fpv', wait = 0, nav) {
+      const {low, body, loud, crack} = booms[kind] ?? booms.fpv, dull = behind(camera, point, nav) ? 0.4 : 1
+      play(camera, point, {buffer: noise, long: 1, rate: low, loud: 1.6 * loud, tone: body * (dull < 1 ? 0.7 : 1), fade: 0.48 / low, carry: 0.07, echo: 1, wait})
+      play(camera, point, {from: Math.floor(Math.random() * 5), long: 0.8, rate: crack, loud: 1.1 * loud * (dull < 1 ? 0.6 : 1), tone: 2600 * crack / 0.42 * dull, carry: 0.09, echo: 0.7, wait})
       if (kind === 'mine') play(camera, point, {buffer: noise, long: 0.9, rate: 0.8, loud: 0.22, tone: 1500, fade: 0.8, wait: wait + 0.75})
+    },
+    // The rest is made of the same recordings and of noise.
+    cue(camera, name, wait = 0) {
+      for (const [tone, at] of cues[name]) play(camera, camera.position, {buffer: noise, from: Math.random() * 0.7, long: 0.24, loud: name === 'battery' ? 0.5 : 0.9, ring: 22, tone, wait: wait + at, fade: 0.22})
+    },
+    // A round past the head: a snap, then the air behind it.
+    whizz(camera, point, wait, near) {
+      play(camera, point, {buffer: noise, from: Math.random() * 0.8, long: 0.05, rate: 1.4, loud: 0.5 * near, tone: 5200, wait, fade: 0.045})
+      play(camera, point, {buffer: noise, from: Math.random() * 0.7, long: 0.2, loud: 0.9 * near, ring: 3, tone: 1900, wait: wait + 0.012, fade: 0.18})
+    },
+    // The player is hit: a dull blow on the body, a click of the plate on the armour.
+    hurt(camera, armor) {
+      play(camera, camera.position, {buffer: noise, from: Math.random() * 0.8, long: 0.1, rate: 0.5, loud: 0.8, tone: 520, fade: 0.17})
+      if (armor) play(camera, camera.position, {buffer: noise, from: Math.random() * 0.8, long: 0.1, loud: 0.7, ring: 8, tone: 1500, fade: 0.09})
+    },
+    fall(camera, point, ground, own) {
+      const kind = Math.max(0, grounds.indexOf(ground)), carry = own ? 0.03 : 0.13
+      play(camera, point, {buffer: noise, from: Math.random() * 0.5, long: 0.14, rate: 0.45, loud: 0.3, tone: 480, wait: 0.42, fade: 0.28, carry})
+      if (steps) play(camera, point, {buffer: steps, from: (kind * 5 + 2) * 0.45, long: 0.36, rate: 0.72, loud: 0.2, wait: 0.45, carry})
+    },
+    toss(camera, point) {
+      play(camera, point, {from: 7.05, long: 0.05, loud: 0.5, trim: 0.01})
+      play(camera, point, {buffer: noise, from: Math.random() * 0.7, long: 0.2, loud: 0.3, ring: 1.5, tone: 1100, wait: 0.34, fade: 0.18})
+    },
+    bounce(camera, point, hard) {
+      if (steps) play(camera, point, {buffer: steps, from: (15 + Math.floor(Math.random() * 5)) * 0.45, long: 0.3, rate: 1.7, loud: 0.2 + 0.4 * hard, carry: 0.08})
+    },
+    mine(camera, point, armed) {
+      play(camera, point, {from: 5.12, long: 0.28, rate: 0.9, loud: 0.6, trim: 0.02})
+      if (armed) play(camera, point, {buffer: noise, long: 0.12, loud: 0.5, ring: 22, tone: 2000, wait: armed, fade: 0.1})
+    },
+    // Another weapon in the hands, the case of the drone.
+    swap(camera, point) {
+      play(camera, point, {buffer: noise, from: Math.random() * 0.7, long: 0.16, loud: 0.12, ring: 1.2, tone: 1500, fade: 0.15})
+      play(camera, point, {from: 5.12, long: 0.28, rate: 1.1, loud: 0.5, wait: 0.2, trim: 0.02})
+    },
+    land(camera, point, ground) {
+      if (!steps) return
+      const kind = Math.max(0, grounds.indexOf(ground))
+      for (const [i, wait] of [[0, 0], [2, 0.035]]) play(camera, point, {buffer: steps, from: (kind * 5 + i) * 0.45, long: 0.36, rate: 0.84, loud: 0.24, wait})
+    },
+    slide(camera, point) {
+      play(camera, point, {buffer: noise, from: 0, long: 0.6, rate: 0.8, loud: 0.2, ring: 0.8, tone: 1300, fade: 0.7})
+    },
+    climb(camera, point) {
+      play(camera, point, {buffer: noise, from: Math.random() * 0.6, long: 0.25, loud: 0.12, ring: 1.2, tone: 900, fade: 0.24})
+      if (steps) play(camera, point, {buffer: steps, from: 12 * 0.45, long: 0.36, rate: 0.9, loud: 0.18, wait: 0.12})
     }
   }
 }

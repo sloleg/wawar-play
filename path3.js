@@ -2,21 +2,22 @@
    is checked continuously, including edges that cross very thin angled fences.
    `open` tells dry ground from water, `shore` boxes stop feet but not bullets,
    `reach` limits how many graph nodes one shortcut may skip on a large map. */
+// `over` boxes hang above the ground: they stop rounds and drones, but not the walk.
 // `y` is the ground under the box, `low` how deep its foundation reaches on a slope.
-export function obstacleBox({x,z,a=0,w,d,h=Infinity,y=0,low=y,base,shore}){
+export function obstacleBox({x,z,a=0,w,d,h=Infinity,y=0,low=y,base,shore,over}){
   const c=Math.cos(a),s=Math.sin(a);
-  return {x,z,c,s,base,shore,u:w*.5,v:d*.5,h,low,top:y+h,thin:w<.6&&d<.6,
+  return {x,z,c,s,base,shore,over,u:w*.5,v:d*.5,h,low,top:y+h,thin:w<.6&&d<.6,
    ex:(w*Math.abs(c)+d*Math.abs(s))*.5,ez:(d*Math.abs(c)+w*Math.abs(s))*.5}
 }
 export function navigator3D(obstacles,{limit:L=47,half:H=78,open=null,reach=Infinity,land=null}={}) {
  const R=.38,N=2*H+1,C=N*N,S=(L-.4)/H,EPS=1e-5;
  const clamp=(v,b)=>Math.max(-b,Math.min(v,b));
  const boxes=obstacles.map(obstacleBox);
- const tall=boxes.filter(b=>!b.shore);
+ const tall=boxes.filter(b=>!b.shore),feet=boxes.filter(b=>!b.over);
  function solid(x,z,r=R){
   if(open&&!open(x,z))return true;
   if(Math.max(Math.abs(x),Math.abs(z))>L-r)return true;
-  for(const b of boxes){
+  for(const b of feet){
    const X=x-b.x,Z=z-b.z;
    if(Math.abs(b.c*X-b.s*Z)<=b.u+r&&Math.abs(b.s*X+b.c*Z)<=b.v+r)return true
   }
@@ -48,11 +49,13 @@ export function navigator3D(obstacles,{limit:L=47,half:H=78,open=null,reach=Infi
  }
  // Where a segment goes under the hills, from 0 to 1. Only a crossing from above
  // counts, so feet that touch the ground do not block a line that starts there.
+ // Nobody looks behind `end`, where the line has met a wall.
  const ground=land?land.ground:()=>0;
- function hill(a,b,slack=0){
+ function hill(a,b,slack=0,end=1){
   if(!land||Math.min(a.y,b.y)>land.top)return Infinity;
   const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
-  const from=a.y>land.top?(land.top-a.y)/dy:0,to=b.y>land.top?(land.top-a.y)/dy:1;
+  const from=a.y>land.top?(land.top-a.y)/dy:0,to=Math.min(end,b.y>land.top?(land.top-a.y)/dy:1);
+  if(to<=from)return Infinity;
   const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)*(to-from)/.5)),step=(to-from)/n;
   let last=0;
   for(let i=0;i<=n;i++){
@@ -84,12 +87,12 @@ export function navigator3D(obstacles,{limit:L=47,half:H=78,open=null,reach=Infi
    const t=hit.t===Infinity?0:hit.t;
    if(!nearest||t<nearest.t)nearest={t,base:box.base}
   }
-  const t=hill(a,b);
+  const t=hill(a,b,0,nearest?.t);
   if(t<=1&&(!nearest||t<nearest.t))nearest={t:Math.max(0,t),base:undefined};
   return nearest
  }
  function clear(x,z,X,Z){
-  for(const b of boxes)if(clip(b,x,z,X-x,Z-z,R))return false;
+  for(const b of feet)if(clip(b,x,z,X-x,Z-z,R))return false;
   return true
  }
  const xs=new Float64Array(C),zs=new Float64Array(C),edges=new Uint8Array(C),island=new Int32Array(C);
@@ -103,7 +106,7 @@ export function navigator3D(obstacles,{limit:L=47,half:H=78,open=null,reach=Infi
   if(m===N-1)edges[i]&=~(1|4|128);
   if(n===N-1)edges[i]&=~(2|4|8)
  }
- for(let b of boxes){
+ for(let b of feet){
   const ex=b.ex+1.415*R+S,ez=b.ez+1.415*R+S;
   const left=Math.max(0,Math.floor(H+(b.x-ex)/S)),right=Math.min(N-1,Math.ceil(H+(b.x+ex)/S));
   const top=Math.max(0,Math.floor(H+(b.z-ez)/S)),bottom=Math.min(N-1,Math.ceil(H+(b.z+ez)/S));
@@ -183,9 +186,11 @@ export function navigator3D(obstacles,{limit:L=47,half:H=78,open=null,reach=Infi
  function slide(x,z,dx,dz,lift=null){
   x=clamp(x,L-R);z=clamp(z,L-R);
   const under=b=>lift!==null&&!b.shore&&b.top<=lift;
+  // What hangs overhead is in the way only of a soldier who stands or jumps that high.
+  const near=lift===null?feet:boxes.filter(b=>!b.over||b.low<lift+1.2);
   if(lift!==null&&(!open||open(x,z))){
    // Coming down beside a box he has just left: ease him away from its side.
-   for(const b of boxes){
+   for(const b of near){
     if(under(b))continue;
     const X=x-b.x,Z=z-b.z,u=b.c*X-b.s*Z,v=b.s*X+b.c*Z,pu=b.u+R-Math.abs(u),pv=b.v+R-Math.abs(v);
     if(pu<1e-6||pv<1e-6)continue;
@@ -199,7 +204,7 @@ export function navigator3D(obstacles,{limit:L=47,half:H=78,open=null,reach=Infi
   }
   for(let n=0;n<5&&(dx*dx+dz*dz>1e-14);n++){
    const contact={t:1+EPS,x:0,z:0};
-   for(const b of boxes)if(!under(b))clip(b,x,z,dx,dz,R,contact);
+   for(const b of near)if(!under(b))clip(b,x,z,dx,dz,R,contact);
    if(Math.abs(x+dx)>L-R){
     const t=((L-R)*Math.sign(dx)-x)/dx;
     if(t<contact.t){contact.t=t;contact.x=-Math.sign(dx);contact.z=0}

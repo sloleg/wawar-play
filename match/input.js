@@ -156,8 +156,11 @@ export function controls(screen, rig, ui) {
     }
     if (code === 'KeyR' && ground()) reload = true
     if (code === 'Space' && ground()) {
-      if (crouch) crouch = false
-      else jump = true
+      if (crouch && !game().player.act) crouch = false
+      else {
+        jump = true
+        crouch = false
+      }
     }
     if (code === 'KeyE' && game().player.flight) pressed = true
     if (game().spectator && /^Digit[1-4]$/.test(code)) chooseRole(game(), Object.keys(roles)[code[5] - 1])

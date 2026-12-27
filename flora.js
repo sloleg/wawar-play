@@ -3,6 +3,7 @@
 // pass draws only plants in view while the shadow pass still gets all of them.
 import * as T from './three.js';
 import {rich} from './nature.js';
+import {casting} from './casting.js';
 const wind={value:0};
 export async function loadFlora(mobile){
  const [meta,bin]=await Promise.all([fetch(rich?'ue-flora.json':'flora.json').then(r=>r.json()),fetch(rich?'ue-flora.bin':'flora.bin').then(r=>r.arrayBuffer())]);
@@ -53,12 +54,8 @@ function foliage(m){
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
    #if NUM_DIR_LIGHTS > 0
     float through=pow(max(dot(normalize(vViewPosition),-directionalLights[0].direction),0.),2.5);
-    // Leaves in the shade let much less sun through. Phones skip the extra shadow lookup.
-    float lit=1.;
-    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0 && ${globalThis.matchMedia?.('(pointer:coarse)').matches?0:1}
-    DirectionalLightShadow ds=directionalLightShadows[0];
-    if(receiveShadow)lit=getShadow(directionalShadowMap[0],ds.shadowMapSize,ds.shadowIntensity,ds.shadowBias,ds.shadowRadius,vDirectionalShadowCoord[0]);
-    #endif
+    // Leaves in the shade let much less sun through.
+    float lit=sunLit;
     reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*mix(.25,1.,lit)*(.05+through*${grass?'.22':'.34'});
    #endif`)
  };
@@ -86,16 +83,18 @@ export function plant(scene,flora,{trees,tufts,mobile,free,height}){
    const meshes=parts.map(({geo,mat,leaf})=>{
     const o=new T.InstancedMesh(geo,mat,items.length);o.frustumCulled=false;o.castShadow=o.receiveShadow=true;o.name='flora-'+kind;
     o.setColorAt(0,color.set(0xffffff));o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.userData.gpuOnly=true;o.userData.leafPart=leaf;
-    o.onBeforeShadow=()=>{o.count=o.userData.all};o.onAfterShadow=()=>{o.count=o.userData.seen};scene.add(o);return o
+    o.onBeforeShadow=()=>{o.count=o.userData.all};o.onAfterShadow=()=>{o.count=o.userData.seen};
+    // With none of them in view the mesh is left out of the picture and only casts shadows.
+    o.layers={mask:1,test:()=>casting.on||o.userData.seen!==0};scene.add(o);return o
    });
    return {meshes,bins:[[],[],[]],order:[]}
   });
   groups.push({levels,items,tree:kind!=='bush'})
  }
- // Grass: small static cells, hidden beyond their range.
+ // Grass: static cells, hidden beyond their range. Each is a draw of its own, so they are not too small.
  const cells=new Map,put=(kind,x,z,s)=>{
-  const i=Math.floor(x/11),j=Math.floor(z/11),n=Math.floor(r()*flora[kind].length),key=kind+n+':'+i+':'+j;
-  if(!cells.has(key))cells.set(key,{kind,n,x:i*11+5.5,z:j*11+5.5,items:[]});cells.get(key).items.push([x,z,s])
+  const side=kind==='reed'?22:15,i=Math.floor(x/side),j=Math.floor(z/side),n=Math.floor(r()*flora[kind].length),key=kind+n+':'+i+':'+j;
+  if(!cells.has(key))cells.set(key,{kind,n,x:(i+.5)*side,z:(j+.5)*side,items:[]});cells.get(key).items.push([x,z,s])
  };
  for(const t of tufts){
   const count=mobile?1:2;
@@ -113,7 +112,7 @@ export function plant(scene,flora,{trees,tufts,mobile,free,height}){
   c.items.forEach(([x,z,s],i)=>{q.setFromAxisAngle(up,r()*6.283);e.set((r()-.5)*.25,0,(r()-.5)*.25);q.multiply(tilt.setFromEuler(e));
    o.setMatrixAt(i,m.compose(p.set(x-c.x,height(x,z)-.015,z-c.z),q,sc.set(s,s*(.75+r()*.5),s)));const b=.72+r()*.42;o.setColorAt(i,color.setRGB(b*(1+r()*.08),b,b*(.86+r()*.12)))});
   o.position.set(c.x,0,c.z);o.receiveShadow=true;o.castShadow=c.kind==='reed'&&!mobile;o.name='flora-'+c.kind;
-  o.userData.range=c.kind==='reed'?62:mobile?26:40;o.userData.gpuOnly=true;o.computeBoundingSphere();scene.add(o)
+  o.userData.range=c.kind==='reed'?67:mobile?28:42;o.userData.gpuOnly=true;o.computeBoundingSphere();scene.add(o)
  }
  const near=mobile?[9,24]:[24,52],bnear=mobile?[5,14]:[14,32],frustum=new T.Frustum,pm=new T.Matrix4,ball=new T.Sphere;
  return function update(cam){
