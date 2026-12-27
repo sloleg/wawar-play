@@ -30,7 +30,7 @@ This work is based on "Low-Poly AK-12" (https://sketchfab.com/3d-models/low-poly
 This work is based on "AK-74m (Kalashnikov)" (https://sketchfab.com/3d-models/ak-74m-kalashnikov-6a2f3147ba534f1ca901450baa6f66b9) by Sargis Ter-Grigoryan (https://sketchfab.com/SargisSTG) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 CC0
-Poly Haven — небо evening_road_01_puresky и фактуры (https://polyhaven.com/)
+Poly Haven — небо evening_road_01_puresky, грозовое небо «Реактора» overcast_soil_puresky (затемнено) и фактуры (https://polyhaven.com/)
 ambientCG — фактуры (https://ambientcg.com/)
 
 Soldiers: modified geometry, rig and textures based on https://sketchfab.com/3d-models/f6923917c8014578b1c1cb2b4c249268 by Mateusz Wolinski (https://sketchfab.com/jeandiz), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). That model uses CC-BY parts by bobeer (gloves), VassKacsoHunor (goggles), Simon Coenen (helmet), Bzovius (uniform), Albin (boots) and Shedmon (balaclava).
