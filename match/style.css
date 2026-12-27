@@ -377,7 +377,15 @@ dd{color:var(--gold);text-align:right;margin:0}
 #kits strong{font:700 14px Os;text-transform:uppercase;white-space:nowrap}
 #kits small{position:absolute;top:5px;left:7px;color:#fffc}
 #kits [aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:linear-gradient(110deg,#554328ed,#23211bee);box-shadow:inset 0 -2px var(--gold)}
+#kits [data-role] span{display:block;font-size:11px;color:#fffc;white-space:nowrap}
+#kits [data-role]:disabled{opacity:.4}
 #kits .drop{padding:6px 6px 7px}
+#kits .side{grid-column:span 2;width:auto;padding:6px 10px}
+#kits .side[aria-pressed=true]{border-color:var(--side);color:inherit;box-shadow:none}
+#kits .side strong{display:inline;font-size:14px}
+#kits .side span{display:none}
+#kits .side small{position:static;display:inline;margin-left:8px}
+#kits .side em{margin-top:2px;font-size:11px}
 #kits .drop span{display:block;font-size:11px;color:#fffc;white-space:nowrap}
 #kits .drop.fight span{color:#e37356}
 #kits .drop:disabled{opacity:.4}
@@ -395,9 +403,14 @@ dd{color:var(--gold);text-align:right;margin:0}
  #kits strong{font-size:10px}
  #kits b{font-size:11px}
  #kits .drop{padding:3px 2px}
- #kits .drop span{font-size:9px}
+ #kits .drop span,#kits [data-role] span{font-size:9px}
 }
-@media(max-width:620px){#kits{grid-template-columns:1fr 1fr;bottom:auto;top:44%}}
+@media(max-width:620px){
+ #kits{grid-template-columns:1fr 1fr;bottom:auto;top:29%}
+ #kits .side{grid-column:auto;width:78px;padding:5px 6px}
+ #kits .side small{display:none}
+ #kits .side em{font-size:9px}
+}
 /* the points of the Rubezh mode, under the clock */
 .brief #modes+#maps{margin-top:8px}
 .brief #modes button{min-width:0;padding:7px 18px 9px}
@@ -435,6 +448,21 @@ dd{color:var(--gold);text-align:right;margin:0}
 #battles label{display:block;color:#bbc8c9;font-weight:700;font-size:12px}
 .callsign label{flex:1;min-width:0}
 #battles :is(input,select){background:#080e12;color:#f1e7d2;border:var(--line);padding:10px;font:14px Inter;border-radius:4px;width:100%;margin-top:5px;user-select:text}
+#onlineTeam{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#onlineTeam button{padding:9px 6px;text-align:center;background:#080e12;border:var(--line);border-top:3px solid var(--side,var(--gold));border-radius:4px}
+#onlineTeam strong{display:block;font:700 17px Os;text-transform:uppercase;color:var(--side,var(--gold))}
+#onlineTeam small{font-size:11px;color:#b8c2c5}
+#onlineTeam [aria-pressed=true]{border-color:var(--side,var(--gold));background:#1d2a30;box-shadow:0 0 0 1px var(--side,var(--gold))}
+#content h3{margin:12px 0 8px;font:700 17px Os;text-transform:uppercase}
+#sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+.side{display:block;min-width:0;text-align:left;padding:11px 13px;background:#0b1317;border:var(--line);border-left:4px solid var(--side);border-radius:4px;color:#f1e7d2}
+.side strong{display:block;font:700 20px Os;text-transform:uppercase;color:var(--side)}
+.side span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:3px 0;font-size:13px}
+.side small{display:block;font-size:11px;color:#b8c2c5}
+.side em{display:block;margin-top:8px;font:700 13px Inter;font-style:normal;color:var(--gold)}
+.side:disabled{opacity:1;cursor:default}
+.side:disabled em{color:#b8c2c5}
+.side:not(:disabled):hover{border-color:var(--side);background:#18262c}
 #connection{font-size:13px;margin:12px 0;color:var(--blue);line-height:1.45}
 #battles table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 #battles :is(td,th){border-bottom:var(--line);padding:10px 6px;text-align:center;white-space:nowrap}
