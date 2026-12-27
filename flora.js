@@ -3,7 +3,7 @@
 // pass draws only plants in view while the shadow pass still gets all of them.
 import * as T from './three.js';
 import {rich} from './nature.js';
-import {casting} from './casting.js';
+import {casting,shadowOnly} from './casting.js';
 const wind={value:0};
 export async function loadFlora(mobile){
  const [meta,bin]=await Promise.all([fetch(rich?'ue-flora.json':'flora.json').then(r=>r.json()),fetch(rich?'ue-flora.bin':'flora.bin').then(r=>r.arrayBuffer())]);
@@ -46,10 +46,23 @@ function foliage(m){
    float gust=.6+.4*sin(wind*.47+root.x*.07+root.z*.05);
    transformed.x+=(sin(wind*1.35+root.x*.6+position.y*.5)+.45*sin(wind*4.1+position.x*2.3+position.z*1.7))*${a}*lift*gust;
    transformed.z+=(cos(wind*1.1+root.z*.6+position.y*.4)+.45*sin(wind*3.7+position.z*2.1))*${a}*lift*gust;
+   #endif`)
+   // The shadow maps hold the plants at rest. A blade looks its shadow up from there too:
+   // swaying in and out of its own shadow it would flicker in the sun.
+   .replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+   #if defined(USE_SHADOWMAP) && defined(USE_INSTANCING)
+   worldPosition=modelMatrix*(instanceMatrix*vec4(position,1.));
    #endif`);
   // Leaves and blades right in front of the lens dissolve instead of covering the screen.
-  sh.fragmentShader=sh.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-   if(smoothstep(.7,1.7,length(vViewPosition))<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;`)
+  sh.fragmentShader=sh.fragmentShader.replace('#include <alphatest_fragment>',`#ifdef ALPHA_TO_COVERAGE
+   // The edge is spread over the samples of the pixel. A harder one makes thin sunlit blades jump
+   // between one and two pixels as they sway, and a pattern of dots near the lens would flicker too.
+   diffuseColor.a=clamp((diffuseColor.a-alphaTest)/max(fwidth(diffuseColor.a),.5)+.5,0.,1.)*smoothstep(.7,1.7,length(vViewPosition));
+   if(diffuseColor.a<.02)discard;
+   #else
+   #include <alphatest_fragment>
+   if(smoothstep(.7,1.7,length(vViewPosition))<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;
+   #endif`)
    .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
    #if NUM_DIR_LIGHTS > 0
@@ -79,13 +92,14 @@ export function plant(scene,flora,{trees,tufts,mobile,free,height}){
   lists.get(id).items.push(item)
  });
  for(const {model,kind,items} of lists.values()){
-  const levels=model.lods.map(parts=>{
+  const levels=model.lods.map((parts,far)=>{
    const meshes=parts.map(({geo,mat,leaf})=>{
     const o=new T.InstancedMesh(geo,mat,items.length);o.frustumCulled=false;o.castShadow=o.receiveShadow=true;o.name='flora-'+kind;
     o.setColorAt(0,color.set(0xffffff));o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.userData.gpuOnly=true;o.userData.leafPart=leaf;
     o.onBeforeShadow=()=>{o.count=o.userData.all};o.onAfterShadow=()=>{o.count=o.userData.seen};
     // With none of them in view the mesh is left out of the picture and only casts shadows.
-    o.layers={mask:1,test:()=>casting.on||o.userData.seen!==0};scene.add(o);return o
+    // The farthest plants cannot reach the fine map around the camera.
+    o.layers={mask:1,test:()=>casting.on?o.userData.all>0&&!(casting.near&&far===2):o.userData.seen!==0};scene.add(o);return o
    });
    return {meshes,bins:[[],[],[]],order:[]}
   });
@@ -107,16 +121,34 @@ export function plant(scene,flora,{trees,tufts,mobile,free,height}){
   if(patch>1.1&&r()<.12)put('reed',x,z,.5+r()*.6)
  }
  const m=new T.Matrix4,p=new T.Vector3,sc=new T.Vector3;
+ const reeds=new Map;
  for(const c of cells.values()){
   const {geo,mat}=flora[c.kind][c.n].lods[0][0],o=new T.InstancedMesh(geo,mat,c.items.length);
   c.items.forEach(([x,z,s],i)=>{q.setFromAxisAngle(up,r()*6.283);e.set((r()-.5)*.25,0,(r()-.5)*.25);q.multiply(tilt.setFromEuler(e));
    o.setMatrixAt(i,m.compose(p.set(x-c.x,height(x,z)-.015,z-c.z),q,sc.set(s,s*(.75+r()*.5),s)));const b=.72+r()*.42;o.setColorAt(i,color.setRGB(b*(1+r()*.08),b,b*(.86+r()*.12)))});
-  o.position.set(c.x,0,c.z);o.receiveShadow=true;o.castShadow=c.kind==='reed'&&!mobile;o.name='flora-'+c.kind;
+  if(c.kind==='reed'&&!mobile){if(!reeds.has(c.n))reeds.set(c.n,{geo,mat,items:[]});c.items.forEach((_,i)=>{o.getMatrixAt(i,m);m.elements[12]+=c.x;m.elements[14]+=c.z;reeds.get(c.n).items.push({m:m.clone(),x:m.elements[12],z:m.elements[14]})})}
+  o.position.set(c.x,0,c.z);o.receiveShadow=true;o.name='flora-'+c.kind;
   o.userData.range=c.kind==='reed'?67:mobile?28:42;o.userData.gpuOnly=true;o.computeBoundingSphere();scene.add(o)
+ }
+ // The reeds around the camera cast their shadows as one mesh per model, not cell by cell. First those that can reach the fine map.
+ for(const q of reeds.values()){
+  const o=q.mesh=new T.InstancedMesh(q.geo,q.mat,q.items.length);o.name='flora-reed-shadow';o.castShadow=true;o.frustumCulled=false;o.userData.gpuOnly=true;
+  o.layers=shadowOnly();o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.onBeforeShadow=()=>{o.count=casting.near?q.near:q.all};scene.add(o)
+ }
+ const spot=new T.Vector3(1e9,0,0);
+ function gather(at){
+  spot.copy(at);
+  for(const q of reeds.values()){
+   const close=[],far=[];
+   for(const it of q.items){const d=Math.hypot(it.x-at.x,it.z-at.z);if(d<46)close.push(it);else if(d<67)far.push(it)}
+   q.near=close.length;q.all=close.length+far.length;close.concat(far).forEach((it,i)=>q.mesh.setMatrixAt(i,it.m));
+   q.mesh.visible=q.all>0;q.mesh.count=q.all;q.mesh.instanceMatrix.needsUpdate=true
+  }
  }
  const near=mobile?[9,24]:[24,52],bnear=mobile?[5,14]:[14,32],frustum=new T.Frustum,pm=new T.Matrix4,ball=new T.Sphere;
  return function update(cam){
   wind.value=performance.now()*.001%3600;
+  if(Math.hypot(cam.position.x-spot.x,cam.position.z-spot.z)>4)gather(cam.position);
   frustum.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
   const zoom=Math.tan(cam.fov*Math.PI/360)/.55;
   for(const g of groups){

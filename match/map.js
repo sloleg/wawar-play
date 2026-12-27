@@ -1,4 +1,6 @@
 import {teams, clamp} from './rules.js'
+import {returns} from './front.js'
+import {landingZone} from './landing.js'
 
 export function tacticalMap(world) {
   const {half = 50, paint} = world, size = 2 * half
@@ -37,7 +39,7 @@ export function tacticalMap(world) {
     pen.fillRect(i, -half, half * 0.0024, size)
     pen.fillRect(-half, i, size, half * 0.0024)
   }
-  return (canvas, game, view, big = false) => {
+  const draw = (canvas, game, view, big = false) => {
     const c = canvas.getContext('2d')
     const n = canvas.width, scale = n / (big ? size : near * 2), k = big ? half / 50 : near / 27.5
     const here = view.pos ?? game.player.pos
@@ -48,6 +50,7 @@ export function tacticalMap(world) {
     c.lineWidth = 0.4 * k
     c.textAlign = 'center'
     c.font = '700 2.5px Inter'
+    const zone = game.spectator && game.front && returns(game, game.player.team) ? landingZone(game, game.player) : null
     for (const p of game.front?.points ?? []) {
       const color = teams[p.owner]?.color ?? '#f1e7d2'
       c.save()
@@ -62,6 +65,15 @@ export function tacticalMap(world) {
       c.fillStyle = '#fff'
       c.fillText(p.name, 0, 0.9)
       c.restore()
+      // where the fallen player returns
+      if (game.spectator && zone?.point === p) {
+        c.beginPath()
+        c.arc(p.pos.x, p.pos.z, game.front.radius + 1.6 * k, 0, Math.PI * 2)
+        c.strokeStyle = '#eda330'
+        c.lineWidth = 0.9 * k
+        c.stroke()
+        c.lineWidth = 0.4 * k
+      }
     }
     for (const base of game.bases) {
       const {x,z} = base.pos
@@ -111,4 +123,7 @@ export function tacticalMap(world) {
     c.fillStyle = '#fff'
     c.fillText('С', n - 19, 30)
   }
+  // The place in the world under a point of the big map, from 0 to 1 across the canvas.
+  draw.at = (x, y) => ({x: (x - 0.5) * size * turned, z: (y - 0.5) * size * turned})
+  return draw
 }

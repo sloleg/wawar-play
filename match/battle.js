@@ -1,10 +1,11 @@
 import {angleDelta, facing, hop, startFall, startJump, turn, updateJump} from '../motion.js'
 import {obstacleBox} from '../path3.js'
 import {beginPass, beginSlide, stepPass, stepSlide} from '../vault.js'
-import {roles, pace, recovery, matchTime, squad, teams, guns, forts, fortHealth, netHealth, netSize, ready, bearing, distance, vec, forward} from './rules.js'
+import {shield, roles, pace, recovery, matchTime, squad, teams, guns, forts, fortHealth, netHealth, netSize, ready, bearing, distance, vec, forward} from './rules.js'
 import {fire, heal, reload, placeMine, throwGrenade, updateExplosives} from './combat.js'
 import {fly, launch, updateFlight} from './flight.js'
 import {updateBot} from './ai.js'
+import {landing} from './landing.js'
 import {createFront, returns, updateFront} from './front.js'
 
 // While the player waits to return, another role may be chosen for the next life.
@@ -13,26 +14,31 @@ export function chooseRole(game, role) {
   game.player.nextRole = role
 }
 
-function spawn(game, unit) {
+// `first`: the teams start the battle in a row, everyone who falls returns to a place of his own.
+function spawn(game, unit, first = false) {
   unit.role = unit.nextRole ?? unit.role
   unit.nextRole = null
-  // Land at the forward point unless the enemy already holds it
-  const near = unit.forward && !game.units.some(u => u.team !== unit.team && u.hp && distance(u.pos, unit.forward) < 25)
-  const pos = (near ? unit.forward : unit.spawn).clone()
-  const {turn} = game.bases[unit.team]
+  const {pos, yaw: turn, zone} = first ? {pos: (unit.forward ?? unit.spawn).clone(), yaw: game.bases[unit.team].turn} : landing(game, unit)
   const kit = roles[unit.role]
   Object.assign(unit, {
     pos, floor: pos.y, yaw: turn, speed: 0, drive: vec(), heading: turn,
     look: null, lookUntil: 0, pitch: 0, bloom: 0, leap: null, jt: 0, act: null, overUntil: 0, airborne: false, raised: false, held: false, steady: false, zoned: true, pendingShot: null, readyAt: 0,
     hp: kit.health, armor: kit.armor, weapon: kit.items[0],
     ammo: {rifle: guns.rifle.size, pistol: guns.pistol.size}, reloadAt: 0,
-    mines: 2, grenades: kit.grenades ?? 0, useAt: 0, fireAt: 0, shieldUntil: game.time + 2.5,
+    mines: 2, grenades: kit.grenades ?? 0, useAt: 0, fireAt: 0, shieldUntil: game.time + shield,
     throwing: false, aimed: false, crouch: false, sprint: false, flight: null, launchAt: null, returnAt: 0,
     target: null, memory: null, attacker: null, stance: 'advance', route: [],
     runAt: 0, shotAt: -10, hurtAt: -10, healedAt: -10, spottedUntil: 0,
-    scanAt: game.time, planAt: 0, burstAt: 0, burst: 2, coverAt: 0, mineAt: 0, flank: unit.id % 2 ? 1 : -1
+    scanAt: game.time, planAt: 0, burstAt: 0, burst: 2, coverAt: 0, mineAt: 0, nest: null, flank: unit.id % 2 ? 1 : -1
   })
-  if (unit === game.player) game.spectator = null
+  if (unit === game.player) {
+    if (!first && unit.zone && zone.id !== unit.zone) {
+      const lost = game.front?.points.find(p => p.name === unit.zone)?.owner !== unit.team
+      game.notice = 'Точка ' + unit.zone + (lost ? ' потеряна' : ' под огнём') + ' · Вы ' + (zone.point ? 'у точки ' + zone.id : 'в тылу')
+      if (lost) unit.zone = null
+    }
+    game.spectator = null
+  }
   game.events.push({type: 'spawn', actor: unit})
 }
 
@@ -75,7 +81,7 @@ export function createBattle(world, role, random = Math.random, mode = 'storm') 
       }
       if (!team && role === key) game.player ??= actor
       game.units.push(actor)
-      spawn(game, actor)
+      spawn(game, actor, true)
     }
   }
   return game

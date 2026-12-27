@@ -3,6 +3,7 @@ import {remaining} from '../fpv.js'
 import {updateSignal} from '../transmission.js'
 import {roles, guns, teams, matchTime, netHealth, distance} from './rules.js'
 import {tacticalMap} from './map.js'
+import {chooseZone, landingZone, zones} from './landing.js'
 import {maps} from './worlds.js'
 import {alive, draw, front, held, inside, modes, objective, returns} from './front.js'
 
@@ -197,6 +198,15 @@ export function lobby(names = Object.keys(maps), load = async () => {}) {
   }
 }
 
+// The rear and the points as buttons. A point under attack may be chosen, but it takes nobody until it is quiet.
+function drops(game) {
+  const {player} = game, target = landingZone(game, player)
+  const notes = {open: 'Свободна', fight: 'Под огнём', foreign: 'Не наша'}
+  return zones(game, player.team).map((z, i) => '<button class="drop ' + z.state + '" data-zone="' + z.id + '" aria-pressed="' + (z.id === (player.zone ?? target.id)) +
+    '"' + (z.state === 'foreign' ? ' disabled' : '') + '><small>' + (i + 5) + '</small><strong>' + z.name + '</strong><span>' +
+    (z === target || z.id === target.id ? 'Высадка здесь' : z.point ? notes[z.state] : 'У опорника') + '</span></button>').join('')
+}
+
 export function makeUI(world, rig, start) {
   let map, place, book, remainingTime, previousRun
   const feed = []
@@ -257,15 +267,23 @@ export function makeUI(world, rig, start) {
     if (result) {
       $('content').innerHTML = '<p>' + (g.front ? outcome(g) : g.bases[1 - g.winner].hp ? 'Время вышло. Прочность опорников: Юг ' + strength(g, 0) + ', Север ' + strength(g, 1) : (g.winner ? 'Южный' : 'Северный') + ' опорник разрушен за ' + clock(g.time)) + '.</p>' + summary(book) + standings(g)
     } else if (type === 'map') {
-      $('content').innerHTML = (goal || brief) + '<canvas id="big" width="720" height="720"></canvas>'
+      const pick = g.front && g.spectator && returns(g, g.player.team)
+      $('content').innerHTML = (goal || brief) + (pick ? '<p><b>Нажмите на свою точку, чтобы возродиться у неё.</b></p>' : '') + '<canvas id="big" width="720" height="720"></canvas>'
       map($('big'), g, rig.controller(g), true)
+      $('big').onclick = pick ? e => {
+        const box = $('big').getBoundingClientRect(), at = map.at((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height)
+        const near = zones(g, g.player.team).filter(z => z.point && distance(z.point.pos, at) < g.front.radius * 1.6)
+          .sort((a, b) => distance(a.point.pos, at) - distance(b.point.pos, at))[0]
+        if (near) chooseZone(g, near.id)
+        map($('big'), g, rig.controller(g), true)
+      } : null
     } else {
       const rows = mobile ? [
         ['Слева', 'Движение'], ['Свайп', 'Обзор'], ['Малый прицел', 'Прицелиться'],
         ['Большой прицел', 'Огонь / подрыв'], ['Взлёт / снижение и посадка', '+ / −']
       ] : [
         ['Движение / бег', 'WASD / Shift'], ['Присесть / подкат на бегу', 'C'], ['Прыжок (и из подката) / через препятствие', 'Пробел'], ['Обзор', 'Мышь / стрелки'], ['Дальность камеры', 'Колесо'],
-        ['Прицел / огонь', 'ПКМ / ЛКМ'], ['Снаряжение', '1 · 2 · 3'], ['Перезарядка', 'R'],
+        ['Прицел / огонь', 'ПКМ / ЛКМ'], ['Снаряжение', '1 · 2 · 3'], ['Место возрождения', '5 · 6 · 7 · 8'], ['Перезарядка', 'R'],
         ['Полёт', 'WASD'], ['Взлёт / снижение и посадка', 'R / F'], ['Подрыв здесь', 'ЛКМ / E'], ['Карта / счёт', 'M / Tab'], ['Звук', 'N'], ['Пауза и мышь', 'Esc']
       ]
       $('content').innerHTML = brief + '<p>' + roles[g.player.role].hint +
@@ -388,10 +406,10 @@ export function makeUI(world, rig, start) {
       const next = p.nextRole ?? p.role
       markup($('kits'), '<b>Кем вернуться в бой?</b>' + Object.entries(roles).map(([key, role], i) =>
         '<button data-role="' + key + '" aria-pressed="' + (key === next) + '"><small>' + (i + 1) + '</small>' + icons[role.icon] +
-        '<strong>' + role.title + '</strong></button>').join(''))
+        '<strong>' + role.title + '</strong></button>').join('') + (g.front ? '<b>Где возродиться?</b>' + drops(g) : ''))
     }
     if (air) {
-      if (g.spectator) $('telemetry').textContent = (back ? 'Возрождение · ' + Math.ceil(p.returnAt - t) + ' с' : 'Опорник разрушен · Вы наблюдаете') + '  /  ' + air.pos.y.toFixed(1) + ' м'
+      if (g.spectator) $('telemetry').textContent = (back ? 'Возрождение · ' + Math.max(0, Math.ceil(p.returnAt - t)) + ' с' : 'Опорник разрушен · Вы наблюдаете') + '  /  ' + air.pos.y.toFixed(1) + ' м'
       if (g.spectator) $('guide').textContent = mobile ? 'Стик · ± высота · Наблюдение' : 'WASD · R / F высота · Наблюдение'
       else if (p.flight.landed) $('guide').textContent = mobile ? '+ Взлёт · Прицел — подрыв' : 'R Взлёт · ЛКМ Подрыв'
       else $('guide').textContent = mobile ? 'Стик · + Взлёт · − Посадка' : 'WASD · R Подъём · F Снижение и посадка · ЛКМ Подрыв'

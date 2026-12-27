@@ -75,6 +75,8 @@ export function fire(game, actor, target, aimed = false) {
   if (!actor.ammo[actor.weapon]) return reload(game, actor)
   actor.shieldUntil = 0
   actor.shotAt = game.time
+  // A bot bends after his aim, uphill and down, and his head goes with it.
+  if (actor !== game.player) actor.pitch = Math.atan2(target.y - actor.pos.y - 1.37, distance(actor.pos, target))
   actor.fireAt = game.time + gun.interval
   actor.ammo[actor.weapon]--
   const from = actor.pos.clone().add(vec(0, actor.act?.slide ? 0.75 : actor.crouch ? 0.98 : 1.37, 0))

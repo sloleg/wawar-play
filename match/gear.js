@@ -1,3 +1,5 @@
+import {Group} from '../three.js'
+
 // The drone pilot's things: a laptop with the picture from the drone and the aerials on the helmet.
 let laptop = null, aerials = null, goggles = null, radar = null
 const camp = {}
@@ -47,6 +49,9 @@ export function wearAerials(root) {
 
 // level(x, z): how high the ground is there, against the middle of the stronghold.
 export function pitchCamp(root, level) {
+  const all = new Group()
+  all.name = 'camp'
+  root.add(all)
   for (const [name, x, y, z, turn] of things) {
     const thing = camp[name]?.clone()
     if (!thing) continue
@@ -54,7 +59,7 @@ export function pitchCamp(root, level) {
     thing.rotation.y = turn
     // From the other end of the field nobody sees a canister.
     thing.userData.range = 55
-    root.add(thing)
+    all.add(thing)
   }
 }
 

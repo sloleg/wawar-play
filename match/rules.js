@@ -80,6 +80,8 @@ export const healRadius = 6
 export const respawnDelay = deaths => 5 + (deaths - 1) * 3
 // The player waits no longer than this and heals by himself after a pause without damage.
 export const playerRespawn = 11
+// Seconds nobody can hurt a soldier who has just returned. His own first shot ends it.
+export const shield = 1
 export const recovery = {after: 4, rate: 15}
 
 export const vec = (x = 0, y = 0, z = 0) => new Vector3(x, y, z)

@@ -377,6 +377,10 @@ dd{color:var(--gold);text-align:right;margin:0}
 #kits strong{font:700 14px Os;text-transform:uppercase;white-space:nowrap}
 #kits small{position:absolute;top:5px;left:7px;color:#fffc}
 #kits [aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:linear-gradient(110deg,#554328ed,#23211bee);box-shadow:inset 0 -2px var(--gold)}
+#kits .drop{padding:6px 6px 7px}
+#kits .drop span{display:block;font-size:11px;color:#fffc;white-space:nowrap}
+#kits .drop.fight span{color:#e37356}
+#kits .drop:disabled{opacity:.4}
 @media(pointer:coarse){#kits small{display:none}}
 @media(max-width:900px),(max-height:540px){
  #kits{gap:4px;padding:6px}
@@ -384,6 +388,8 @@ dd{color:var(--gold);text-align:right;margin:0}
  #kits img{width:50px;height:24px;margin-bottom:2px}
  #kits strong{font-size:10px}
  #kits b{font-size:11px}
+ #kits .drop{padding:3px 2px}
+ #kits .drop span{font-size:9px}
 }
 @media(max-width:620px){#kits{grid-template-columns:1fr 1fr;bottom:auto;top:44%}}
 /* the points of the Rubezh mode, under the clock */

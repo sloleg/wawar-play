@@ -1,6 +1,8 @@
 import * as T from './three.js';
 import {finish} from './gfx.js';
-import {casting} from './casting.js';
+import {casting,oneShadow} from './casting.js';
+// Made of many meshes, none of which moves on its own.
+const solids=new Set(['Усадьба','Пробитая крыша','Гумно','Гаражный ряд','Field supplies','Sandbag parapet','camp']);
 // Every picture asked for, so that all of them can reach the video card before the first battle frame.
 const pictures=new Set,fetchPicture=T.TextureLoader.prototype.load;
 T.TextureLoader.prototype.load=function(url,done,progress,fail){const t=fetchPicture.call(this,url,done,progress,e=>{pictures.delete(t);fail?.(e)});pictures.add(t);return t};
@@ -32,7 +34,7 @@ export async function makeView(canvas,scene){
  const r=new T.WebGLRenderer({canvas,context:gl,antialias:false,alpha:false});
  r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.NoToneMapping;
  r.outputColorSpace=T.SRGBColorSpace;
- {const maps=r.shadowMap,draw=maps.render;maps.render=(...a)=>{casting.on=true;draw.apply(maps,a);casting.on=false}}
+ {const maps=r.shadowMap,draw=maps.render;maps.render=(lights,...a)=>{casting.on=true;for(const l of lights){casting.near=l===close;draw.call(maps,[l],...a)}casting.on=casting.near=false}}
  const KEY=4.1,key=new T.DirectionalLight(0xffd3a0,KEY),direction=sun.clone();
  key.position.copy(direction).multiplyScalar(110);
  Object.assign(key.shadow.camera,{left:-65,right:65,top:65,bottom:-65,near:1,far:220});
@@ -45,7 +47,7 @@ export async function makeView(canvas,scene){
   close.castShadow=true;close.shadow.bias=-.00008;close.shadow.normalBias=.018;close.shadow.mapSize.set(2048,2048);
   close.shadow.autoUpdate=false;close.shadow.needsUpdate=true
  }
- let shadowTime=-1e4,farWait=0;
+ let shadowTime=-1e4;
  const fill=new T.HemisphereLight(0xc4d8ee,0x6d5a44,.6);scene.add(key,key.target,fill);if(close)scene.add(close,close.target);
  // Photographed sky (Poly Haven, CC0), turned so its glow sits behind the sun light.
  const map=await new T.TextureLoader().loadAsync(mobile?'sky-small.webp':'sky.webp');
@@ -86,7 +88,9 @@ export async function makeView(canvas,scene){
    if(m.alphaTest>0&&!m.transparent)m.alphaToCoverage=true;
    for(const k of ['map','normalMap','roughnessMap'])if(m[k]&&m[k].anisotropy<an){m[k].anisotropy=an;m[k].needsUpdate=true}
   }
+  const whole=[];
   function collect(o){
+   if(solids.has(o.name))whole.push(o);
    // Solid things first, then leaves, then the ground: its shader is the dearest and most of it is covered.
    if(o.isMesh&&!o.renderOrder&&!o.material.transparent)o.renderOrder=o.material.alphaTest>0?1:!o.castShadow&&o.geometry.parameters?.widthSegments>99?2:0;
    if(o.userData.range)ranged.push({o,at:o.getWorldPosition(new T.Vector3),limit:(o.userData.range*(mobile?.76:1))**2});
@@ -94,6 +98,7 @@ export async function makeView(canvas,scene){
   }
   // Map switches call retune. Keep temporarily hidden units and effects on the active map.
   for(const root of scene.children)if(root.visible||!root.userData.mapRoot)root.traverse(collect);
+  whole.forEach(oneShadow);
  }
  // On a map larger than the shadow box the box follows the action in 4 m steps.
  const centre=new T.Vector3,ahead=new T.Vector3,axisX=new T.Vector3,axisY=new T.Vector3,up=new T.Vector3(0,1,0);
@@ -128,12 +133,11 @@ export async function makeView(canvas,scene){
    for(const {o,at,limit} of ranged)o.visible=cam.position.distanceToSquared(at)<limit;
    scene.userData.flora?.(cam);
    const now=performance.now();
-   // The fine map follows the soldier. The one over the whole field costs the most: it is redrawn half as often, in a frame of its own.
-   const fresh=shadowTime<0,tick=now-shadowTime>(mobile?active?95:600:32);
-   if(tick){shadowTime=now;farWait++}
-   if(fresh||(close?farWait>1&&(!tick||farWait>2):tick)){farWait=0;
+   // The fine map is redrawn in every frame: a shadow that lags behind a runner or the swaying grass
+   // and then catches up flickers in the sun. The one over the whole field is far off and costs the most, so it waits.
+   if(now-shadowTime>(mobile?active?95:600:active?64:600)){shadowTime=now;
     const c=scene.userData.focus;centre.set(c?Math.round(c.x/4)*4:0,0,c?Math.round(c.z/4)*4:0);snap(centre,130/res);key.target.position.copy(centre);key.position.copy(direction).multiplyScalar(110).add(centre);key.shadow.needsUpdate=true}
-   if(tick&&close){
+   if(close){
     cam.getWorldDirection(ahead).setY(0).normalize();centre.copy(cam.position).addScaledVector(ahead,NEAR*.62);snap(centre,2*NEAR/2048);
     close.target.position.copy(centre);close.position.copy(direction).multiplyScalar(110).add(centre);close.shadow.needsUpdate=true
    }

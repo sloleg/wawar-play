@@ -1,6 +1,7 @@
 import {roles, clamp} from './rules.js'
 import {ranges} from './camera.js'
 import {chooseRole} from './battle.js'
+import {chooseZone, zones} from './landing.js'
 
 export function controls(screen, rig, ui) {
   const keys = new Set()
@@ -164,6 +165,7 @@ export function controls(screen, rig, ui) {
     }
     if (code === 'KeyE' && game().player.flight) pressed = true
     if (game().spectator && /^Digit[1-4]$/.test(code)) chooseRole(game(), Object.keys(roles)[code[5] - 1])
+    if (game().spectator && game().front && /^Digit[5-8]$/.test(code)) chooseZone(game(), zones(game(), game().player.team)[code[5] - 5].id)
     if (ground() && /^Digit[1-3]$/.test(code)) item = roles[game().player.role].items[+code[5] - 1]
   })
   window.addEventListener('keyup', e => {
@@ -237,7 +239,9 @@ export function controls(screen, rig, ui) {
 
   tap($('kits'), e => {
     const button = e.target.closest('button')
-    if (button && playing()) chooseRole(game(), button.dataset.role)
+    if (!button || !playing()) return
+    if (button.dataset.zone) chooseZone(game(), button.dataset.zone)
+    else chooseRole(game(), button.dataset.role)
   })
 
   function sample(dt) {

@@ -2,7 +2,8 @@ import {bodyPoint} from '../aim.js'
 import {bearing, distance, enemies, pace, vec} from './rules.js'
 import {fire, heal, placeMine, throwGrenade} from './combat.js'
 import {launch, updateFlight} from './flight.js'
-import {errand} from './front.js'
+import {border, errand, returns} from './front.js'
+import {nest} from './landing.js'
 
 // Bots only plan from visible contacts and the last place they saw an enemy.
 function perceive(game, bot) {
@@ -56,6 +57,16 @@ function advanceAlong(game, bot) {
   let closest = 0
   for (const [i, p] of points.entries()) if (distance(p, bot.pos) < distance(points[closest], bot.pos)) closest = i
   return points[Math.min(points.length - 1, closest + 1)]
+}
+
+// A pilot flies from another place every time and does not wait at one for long.
+function hide(game, bot) {
+  if (!bot.nest || game.time > bot.nestUntil) {
+    bot.nest = nest(game, bot)
+    bot.nestAt = game.time
+    bot.nestUntil = game.time + (bot.nest ? 35 + game.random() * 25 : 4)
+  }
+  return bot.nest
 }
 
 function plan(game, bot) {
@@ -113,12 +124,17 @@ function plan(game, bot) {
     return route(game, bot, home.pos)
   }
   const progress = distance(bot.pos, home.pos)
-  if (bot.role === 'pilot' && progress > 18 && bot.droneAt <= game.time) {
+  // With a stronghold gone the points need every rifle, and a point under attack needs its pilot too.
+  const own = game.front && border(game.front, bot.team), last = game.front && !(returns(game, 0) && returns(game, 1))
+  const lair = bot.role === 'pilot' && !last && !(own && (own.by !== null || own.contested)) ? hide(game, bot) : null
+  const settled = !lair || distance(bot.pos, lair) < 2.5 || game.time > bot.nestAt + 25
+  if (bot.role === 'pilot' && progress > 18 && settled && bot.droneAt <= game.time) {
     // Committed flight plan to a fixed point. No tracking of moving targets.
     const contact = enemies(game, bot).find(u => u.spottedUntil > game.time)
     const target = !goal.net && goal.hp ? goal.pos : contact?.spottedAt
     if (target) {
       launch(game, bot, bearing(bot.pos, target), target.clone())
+      bot.nest = null
       return
     }
   }
@@ -126,6 +142,7 @@ function plan(game, bot) {
     placeMine(game, bot)
     bot.mineAt = game.time + 6
   }
+  if (lair) return distance(bot.pos, lair) < 1 ? void (bot.route = []) : route(game, bot, lair)
   const post = game.front && errand(game, bot)
   if (post) return route(game, bot, post)
   if ((bot.role === 'fox' || bot.role === 'pilot') && escort && d > 17) {

@@ -6,24 +6,30 @@ import {Vector3} from './three.js'
 // Centre of the head: standing with the weapon up, at ease, running, sprinting, crouched, crouched on the move with the weapon down.
 // On the move with the weapon up the body bows its own way for each of the eight courses: ahead, ahead and to the left, to the left...
 const heads = {
-  rifle: {aim: [0.12, 1.56, -0.11], idle: [0.03, 1.62, -0.07], run: [0.04, 1.51, -0.18], sprint: [0, 1.5, -0.31], crouch: [0.19, 1.14, -0.14], creep: [0.05, 1.18, -0.19],
+  rifle: {aim: [0.12, 1.56, -0.11], idle: [0.03, 1.62, -0.07], run: [0.04, 1.51, -0.18], sprint: [0, 1.5, -0.31], crouch: [0.19, 1.14, -0.14], squat: [0.1, 1.21, -0.11], creep: [0.05, 1.18, -0.19], slide: [0.07, 0.91, 0.01],
     move: [[0.12, 1.45, -0.2], [0.08, 1.46, -0.18], [0.05, 1.46, -0.16], [0.11, 1.47, -0.13], [0.12, 1.46, -0.12], [0.13, 1.46, -0.14], [0.19, 1.45, -0.14], [0.17, 1.45, -0.18]],
     sneak: [[0.13, 1.12, -0.22], [0.1, 1.12, -0.2], [0.07, 1.13, -0.18], [0.15, 1.13, -0.19], [0.13, 1.13, -0.18], [0.12, 1.12, -0.18], [0.22, 1.12, -0.19], [0.18, 1.12, -0.21]]},
-  pistol: {aim: [0.02, 1.62, -0.08], idle: [0.01, 1.62, -0.07], run: [0.01, 1.51, -0.18], sprint: [0, 1.47, -0.35], crouch: [0.03, 1.21, -0.15], creep: [-0.01, 1.18, -0.21],
+  pistol: {aim: [0.02, 1.62, -0.08], idle: [0.01, 1.62, -0.07], run: [0.01, 1.51, -0.18], sprint: [0, 1.47, -0.35], crouch: [0.03, 1.21, -0.15], squat: [0.02, 1.21, -0.14], creep: [-0.01, 1.18, -0.21], slide: [0, 0.93, 0],
     move: [[0.02, 1.51, -0.17], [-0.02, 1.51, -0.16], [-0.05, 1.51, -0.13], [0.01, 1.52, -0.1], [0.02, 1.52, -0.09], [0.03, 1.52, -0.1], [0.09, 1.51, -0.11], [0.07, 1.51, -0.15]],
     sneak: [[0, 1.18, -0.21], [-0.04, 1.18, -0.19], [-0.06, 1.18, -0.16], [0.02, 1.19, -0.18], [0, 1.19, -0.17], [-0.01, 1.19, -0.16], [0.09, 1.18, -0.18], [0.05, 1.18, -0.2]]}
 }
-const hips = {aim: 0.9, move: 0.84, idle: 0.9, run: 0.8, sprint: 0.83, crouch: 0.5, sneak: 0.48}
+const hips = {aim: 0.9, move: 0.84, idle: 0.9, run: 0.8, sprint: 0.83, crouch: 0.5, squat: 0.5, sneak: 0.48, slide: 0.27}
+// How far the head goes for each radian the soldier looks up: the back bends with the weapon.
+const bend = {rifle: [-0.13, 0.09, 0.27], pistol: [-0.03, 0.05, 0.33]}
 export const reach = {head: 0.155, body: 0.235, arms: 0.13, legs: 0.13}
 // Legs as segments between the hips and the ground, one foot ahead of the other.
 const planted = [[[-0.08, 0.84, 0], [-0.07, 0.5, -0.2]], [[-0.07, 0.5, -0.2], [-0.11, 0.12, -0.18]],
   [[0.09, 0.84, 0], [0.16, 0.49, 0.05]], [[0.16, 0.49, 0.05], [0.13, 0.12, 0.17]]]
 const kneeling = [[[-0.08, 0.47, 0], [-0.08, 0.48, -0.41]], [[-0.08, 0.48, -0.41], [-0.12, 0.12, -0.31]],
   [[0.09, 0.47, 0.03], [0.42, 0.28, 0.05]], [[0.42, 0.28, 0.05], [0.13, 0.17, 0.3]]]
+// Sitting in a slide: one leg ahead, the other bent under him.
+const sliding = [[[-0.09, 0.2, 0.11], [-0.1, 0.27, -0.28]], [[-0.1, 0.27, -0.28], [-0.07, 0.13, -0.63]],
+  [[0.1, 0.22, 0.12], [0.35, 0.44, -0.03]], [[0.35, 0.44, -0.03], [0.16, 0.14, -0.12]]]
 
 export function stance(u) {
   const moving = u.speed > 0.6
-  if (u.crouch) return moving ? 'sneak' : 'crouch'
+  if (u.act?.slide) return 'slide'
+  if (u.crouch) return moving ? 'sneak' : u.steady ? 'crouch' : 'squat'
   if (u.steady) return moving ? 'move' : 'aim'
   return !moving ? 'idle' : u.sprint || u.speed > 4.9 ? 'sprint' : 'run'
 }
@@ -32,23 +38,26 @@ export function stance(u) {
 export function hitZones(u) {
   const kind = stance(u), rifle = u.weapon === 'rifle', aimed = kind === 'sneak' && u.steady
   const place = heads[rifle ? 'rifle' : 'pistol'][kind === 'sneak' && !aimed ? 'creep' : kind]
-  const wide = u.role === 'heavy' ? 1.13 : u.role === 'fox' ? 0.945 : 1, tall = u.role === 'heavy' ? 1.04 : wide
+  // The same numbers as in models.js: only the heavy one is drawn bigger.
+  const wide = u.role === 'heavy' ? 1.13 : 1, tall = u.role === 'heavy' ? 1.04 : 1
   const s = Math.sin(u.yaw), c = Math.cos(u.yaw)
   // Which way the soldier walks in his own axes: the legs swing along it.
   const way = (u.heading ?? u.yaw) - u.yaw, wx = -Math.sin(way), wz = -Math.cos(way)
   const turn = ((way / Math.PI * 4) % 8 + 8) % 8, i = Math.floor(turn), part = turn - i
-  const [hx, hy, hz] = place[0].length ? place[i].map((v, e) => v * (1 - part) + place[(i + 1) % 8][e] * part) : place
+  // The player follows the crosshair all the time, a bot only while he fights.
+  const up = kind === 'sprint' ? 0 : Math.max(-0.6, Math.min(0.6, u.view ?? (u.steady ? u.pitch : 0) ?? 0)), lean = bend[rifle ? 'rifle' : 'pistol']
+  const [hx, hy, hz] = (place[0].length ? place[i].map((v, e) => v * (1 - part) + place[(i + 1) % 8][e] * part) : place).map((v, e) => v + up * lean[e])
   const at = (x, y, z) => new Vector3(u.pos.x + (x * c + z * s) * wide, u.pos.y + y * tall, u.pos.z + (z * c - x * s) * wide)
   // In the air the legs are drawn up and the back straightens.
   const air = u.airborne ? 1 : 0
   const lx = hx, lz = hz, hip = hips[kind], head = at(lx, hy + air * 0.06, lz)
   const zones = [
     {part: 'head', a: head, b: head, r: reach.head * wide},
-    {part: 'body', a: at(lx * 0.55 + 0.01, hy - 0.31, lz * 0.75), b: at(0.02, hip + 0.02, 0.02), r: reach.body * wide}
+    {part: 'body', a: at(lx * 0.55 + 0.01, hy - 0.31, lz * 0.75), b: at(0.02, hip + 0.02, kind === 'slide' ? 0.12 : 0.02), r: reach.body * wide}
   ]
-  const front = kind === 'sprint' ? 0.02 : -0.22, elbow = hy - (kind === 'sprint' ? 0.4 : 0.36)
+  const front = kind === 'sprint' ? 0.02 : -0.22, elbow = hy - (kind === 'sprint' ? 0.4 : 0.36) + up * 0.25
   zones.push({part: 'arms', a: at(kind === 'sprint' ? -0.24 : lx * 0.4 - 0.12, elbow, lz * 0.75 + front), b: at(rifle ? 0.34 : 0.2, elbow, lz * 0.75 + (rifle ? 0.02 : -0.02)), r: reach.arms * wide})
-  const still = air ? null : kind === 'aim' || kind === 'idle' ? planted : kind === 'crouch' ? kneeling : null
+  const still = air ? null : kind === 'aim' || kind === 'idle' ? planted : kind === 'crouch' || kind === 'squat' ? kneeling : kind === 'slide' ? sliding : null
   if (still) for (const [p, q] of still) zones.push({part: 'legs', a: at(...p), b: at(...q), r: reach.legs * wide})
   else for (const k of [-1, 1]) {
     const knee = at(0.06 + k * 0.05 + wx * (0.16 + k * 0.08), hip * 0.55, wz * (0.16 + k * 0.08))

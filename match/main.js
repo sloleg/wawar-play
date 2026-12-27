@@ -225,7 +225,8 @@ function event(game, e) {
     sound.shot(rig.camera, from, e.actor.weapon, world.nav, e.actor === game.player)
     if (e.actor === game.player) {
       arrival = game.time + flight
-      if (e.victim || e.base === 1) marks.push({at: arrival, head: e.part === 'head'})
+      // A soldier who has just returned takes no damage, and the crosshair does not promise any.
+      if (e.victim && e.damage || e.base === 1) marks.push({at: arrival, head: e.part === 'head'})
       if (e.damage) numbers.push({at: arrival, pos: e.point.clone(), value: e.damage, head: e.part === 'head', side: Math.random() - 0.5})
     }
   }
