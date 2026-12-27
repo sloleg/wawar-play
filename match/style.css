@@ -465,3 +465,36 @@ dd{color:var(--gold);text-align:right;margin:0}
  .mode{gap:7px;font-size:10px}
  #online{font-size:12px;padding:4px 8px}
 }
+
+#lobby #mirrorControls{display:none;margin:6px 12px 0 0;padding:6px 12px;font-size:12px}
+#lobby #mirrorControls[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+@media(pointer:coarse){#lobby #mirrorControls{display:inline-block}}
+@media(pointer:coarse){
+ #hud[data-mirrored=on]{
+  --ml:max(var(--edge),env(safe-area-inset-left));
+  --mr:max(var(--edge),env(safe-area-inset-right));
+ }
+ #hud[data-mirrored=on] #stick{left:auto;right:calc(var(--mr) + 8px)}
+ #hud[data-mirrored=on] #run{left:auto;right:calc(var(--mr) + 33px)}
+ #hud[data-mirrored=on] #trigger{right:auto;left:var(--ml)}
+ #hud[data-mirrored=on] :is(#aim,#up,#crouch,#down){right:auto;left:calc(var(--ml) + 84px)}
+ #hud[data-mirrored=on] #jump{right:auto;left:calc(var(--ml) + 14px)}
+}
+@media(pointer:coarse) and (max-height:540px){
+ #hud[data-mirrored=on] #run{right:calc(var(--mr) + 93px)}
+ #hud[data-mirrored=on] #aim{bottom:calc(var(--safe) + 132px)}
+ #hud[data-mirrored=on] #crouch{bottom:calc(var(--safe) + 82px)}
+ #hud[data-mirrored=on]:has(#ground:not([hidden])) #trigger{bottom:calc(var(--safe) + 82px)}
+ #hud[data-mirrored=on] #jump{bottom:calc(var(--safe) + 158px)}
+}
+@media(pointer:coarse) and (min-width:721px) and (min-height:621px){
+ #hud[data-mirrored=on] #aim{bottom:calc(var(--safe) + 153px)}
+ #hud[data-mirrored=on] #crouch{bottom:calc(var(--safe) + 105px)}
+}
+@media(pointer:coarse) and (max-width:620px) and (orientation:landscape){
+ #hud[data-mirrored=on]{--map-top:var(--edge)}
+ #hud[data-mirrored=on]:has(#ground:not([hidden])) #notice{
+  top:auto;bottom:calc(var(--safe) + 70px);left:50%;transform:translateX(-50%);
+  max-width:min(260px,calc(100% - 300px));text-align:center
+ }
+}
