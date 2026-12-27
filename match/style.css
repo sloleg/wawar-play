@@ -454,6 +454,8 @@ dd{color:var(--gold);text-align:right;margin:0}
 #status .base.self strong{color:inherit;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:540px){
  #battles{font-size:12px}
+ .callsign{flex-wrap:wrap;gap:10px 16px}
+ .callsign label:first-child{flex-basis:100%}
  #battles :is(td,th){padding:8px 3px}
  #battles th,#battles td small{font-size:10px}
  #battles td strong{font-size:15px}
