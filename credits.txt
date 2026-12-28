@@ -57,6 +57,7 @@ Rounds striking a body or a head and whistling past, CC0, cut: "VisceralBulletIm
 HUD icons: the Sosnovka UI kit of this project; pistol, first-aid kit, armour, net, mute, statistics and full screen were drawn by Codex to match.
 Ground, roads, plaster, roofs and gates: redrawn by Codex for this project after the earlier pictures.
 Barrels, gas bottles, pallet, tarpaulin, lockers and other small props of the island: surfaces redrawn by Codex after the earlier pictures.
+Menu picture: the valley and the game icon drawn by Codex for this project, the scout is the author's art, put together by source/splash.sh.
 Medals: drawn by Codex for this project, source in source/icons/medals.svg.
 
 "Classic Laptop" by Poly Haven, CC0, https://polyhaven.com/a/classic_laptop, recoloured, with a drawn screen.
