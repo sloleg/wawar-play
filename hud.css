@@ -183,7 +183,7 @@ h2{font-size:25px;margin:0}
 .speaker{position:absolute;bottom:0;left:1.6%;height:97%;width:48%;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;filter:drop-shadow(12px 0 23px #060e1680)}
 .speaker img{height:auto;max-height:100%;width:100%;object-fit:contain;object-position:right bottom;-webkit-mask:linear-gradient(#000 90%,transparent);mask:linear-gradient(#000 90%,transparent)}
 .campaign{position:absolute;display:flex;align-items:center;gap:14px;left:calc(var(--left) + 1vw);top:calc(var(--top) + .5vw);font:700 23px Os;letter-spacing:3.5px;text-shadow:0 1px 5px #000b;z-index:1}
-.campaign svg{color:#ffb750;stroke-width:2.1;width:35px;height:35px}
+.campaign svg{color:#ffb750;fill:currentColor;stroke:none;width:35px;height:35px}
 .campaign em{height:20px;border-left:1px solid #fff9}
 .campaign span{font:700 13px Inter;letter-spacing:2px}
 .briefText{position:absolute;padding:clamp(24px,2.4vw,40px);max-height:94dvh;overflow:auto;touch-action:pan-y;overflow-wrap:anywhere;left:52%;right:5.5%;max-width:620px;top:51%;transform:translateY(-50%);text-shadow:0 2px 6px #0008}
@@ -367,8 +367,9 @@ h2{font-size:25px;margin:0}
 
 #loading{--poster:url(splash.webp);background:linear-gradient(0deg,#070c11 0%,transparent 42%),var(--poster) center top/cover #090e12;text-shadow:0 2px 6px #000}
 .brand{position:absolute;left:max(5vw,var(--left));top:31%;text-align:center}
-.crest,.dialog:has(#close[hidden]) h2:before{content:"";display:inline-block;width:42px;aspect-ratio:1;background:var(--gold);mask:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M15 0V17L12 14V5L5 8V16L16 26L27 16V8L20 5V14L17 17V0L32 7V19L16 32L0 19V7Z'/></svg>") center/contain no-repeat}
-#loading h1{font-size:clamp(44px,8vw,130px);line-height:1;margin:4px 0 max(14px,.25em)}
+.crest,.dialog:has(#close[hidden]) h2:before{content:"";display:inline-block;width:42px;aspect-ratio:1;background:var(--gold);mask:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill-rule='evenodd' d='M8 2H24Q28 2 28.5 6L29.5 19Q29.5 24 25 24H7Q2.5 24 2.5 19L3.5 6Q4 2 8 2ZM10 6V21H15V15H21V12H15V10H22V6Z'/><path d='M6 26H26L28 29Q27 30 25 30H7Q5 30 4 29ZM2 23L4.3 25.3 2.5 28Q1 27 2 23ZM30 23L27.7 25.3 29.5 28Q31 27 30 23Z'/></svg>") center/contain no-repeat}
+#loading h1{width:clamp(230px,34vw,620px);margin:0 auto max(12px,1.4vw)}
+#loading h1 img{display:block;width:100%;height:auto}
 #loading small{letter-spacing:.32em;font-size:clamp(12px,1.5vw,24px)}
 #loading footer{position:absolute;inset:auto max(5vw,var(--right)) max(5vh,var(--bottom)) max(5vw,var(--left));font-size:13px}
 #loadPct{float:right;color:var(--gold)}
@@ -377,7 +378,7 @@ h2{font-size:25px;margin:0}
 @media(orientation:portrait){
  #loading{--poster:url(splash-tall.webp)}
  .brand{top:60%;left:0;width:100%}
- #loading h1{font-size:15vw}
+ #loading h1{width:78vw}
 }
 
 /* Камера дрона и окна миссии */

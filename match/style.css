@@ -51,8 +51,7 @@ header,footer{justify-content:space-between}
 @media(max-width:700px) and (orientation:landscape){#install{width:auto}#install p{display:none}}
 .brief{width:min(clamp(325px,30vw,420px),100%);margin:24px 0}
 h1{margin:0 0 clamp(26px,5vh,50px)}
-h1 svg{display:block;width:100%;height:auto;fill:#fff0d6;stroke:none;filter:drop-shadow(0 3px 14px #050c1660)}
-h1 .stroke{fill:#fc602b}
+h1 img{display:block;width:100%;height:auto;filter:drop-shadow(0 3px 14px #050c1660)}
 #auth,#menu{display:grid;gap:12px}
 #useKey{width:100%;margin-top:10px;min-height:44px}
 #auth button,#menu button{min-height:50px;border-radius:2px;transition:background .15s,transform .15s}
