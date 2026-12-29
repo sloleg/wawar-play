@@ -53,7 +53,6 @@ header,footer{justify-content:space-between}
 h1{margin:0 0 clamp(26px,5vh,50px)}
 h1 img{display:block;width:100%;height:auto;filter:drop-shadow(0 3px 14px #050c1660)}
 #auth,#menu{display:grid;gap:12px}
-#useKey{width:100%;margin-top:10px;min-height:44px}
 #auth button,#menu button{min-height:50px;border-radius:2px;transition:background .15s,transform .15s}
 #auth .primary,#menu .primary{position:relative;min-height:62px;background:linear-gradient(104deg,#ffcc79,#ff9742);font-size:clamp(17px,1.52vw,22px);letter-spacing:.045em;
  padding-inline:10px;clip-path:polygon(0 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%)}
