@@ -206,7 +206,7 @@ dialog button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);box-
 #hud button{pointer-events:auto}
 #hud>*:not(section),#hud section>*{position:absolute}
 #map{left:var(--edge);top:var(--map-top);padding:0;overflow:hidden}
-#hud{--map-size:clamp(115px,12vw,170px);--map-top:var(--edge);--map-label:34px}
+#hud{isolation:isolate;--map-size:clamp(115px,12vw,170px);--map-top:var(--edge);--map-label:34px}
 #mini{width:var(--map-size);display:block}
 #map span{display:block;font:700 11px Inter;letter-spacing:.12em;padding:7px}
 #status{top:var(--edge);left:50%;transform:translateX(-50%);background:var(--glass);border-radius:4px;padding:10px 15px;gap:18px}
@@ -599,4 +599,57 @@ dd{color:var(--gold);text-align:right;margin:0}
  #battles td strong{font-size:15px}
  #battles td button{padding:7px 8px}
  #battles :is(td,th):nth-child(2){display:none}
+}
+
+/* Supply line */
+#front:has(.stores){text-align:center}
+#front .stores{gap:3px}
+#front .stores i{display:flex;justify-content:center;align-items:center;gap:3px;width:29px;font-size:11px}
+#front .stores small{color:#fff;font-size:10px}
+#front .stores+span{display:block;color:var(--gold);margin-top:3px;font-size:11px}
+#inventory [data-item=use] b{color:var(--gold);font-size:24px;display:block}
+#inventory [data-item=use][hidden]{display:none}
+@media(max-width:720px),(max-height:620px){
+ #front .stores{gap:1px}
+ #front .stores i{width:23px;gap:1px;font-size:10px}
+ #front .stores small{font-size:9px}
+}
+
+/* Proseka — plotting table and live shell camera */
+#gunMap{margin-top:12px;width:100%;color:var(--gold);border-color:#e6ac4677;white-space:pre}
+#modal.battery article{width:min(1120px,96vw,calc(112dvh + 200px));max-height:96dvh;padding:clamp(10px,2vw,24px)}
+#modal.battery footer{display:none}
+#modal.battery #content{display:grid;grid-template-columns:minmax(0,1fr) clamp(220px,24vw,280px);align-items:center;gap:clamp(10px,2vw,24px);margin-top:12px}
+#modal.battery aside{display:flex;flex-direction:column;gap:14px}
+#modal.battery h3{margin:0;font:700 24px/1.1 Os,sans-serif;color:#fff4db}
+#modal.battery p{margin:0;line-height:1.45;font-size:14px}
+#gunStatus{color:var(--gold);text-transform:uppercase;letter-spacing:.1em;font-size:12px}
+.gunRules{display:grid;color:#a9b8ba;padding-block:12px;border-block:var(--line);font-size:13px;gap:9px}
+.gunRules span{display:flex;justify-content:space-between}
+.gunRules b{color:#fff3dc}
+#modal.battery small{font-size:13px;line-height:1.45;color:#afbfbe}
+.chart{position:relative;min-width:0}
+#targetMap{display:block;width:100%;touch-action:none;cursor:crosshair;outline:1px solid #fff3}
+.magnify{position:absolute;bottom:8px;right:8px;display:flex;gap:5px}
+.magnify button{font:700 23px/1 Inter;min-width:40px;padding:7px;background:#111e21ea}
+#hud.tracking>:not(#salvo,#incoming){visibility:hidden}
+#salvo{position:absolute;inset:0;border-block:5vh solid #0b0c0d;box-shadow:inset 0 0 15vh #03091460}
+#salvo span,#incoming{left:50%;transform:translateX(-50%);white-space:nowrap;letter-spacing:.09em;font-size:clamp(11px,1.3vw,15px);font-weight:700;text-transform:uppercase}
+#salvo span{bottom:-3.6vh}
+#endTrack{right:var(--edge);top:10px;background:#0b0c0daa}
+#incoming{top:26%;padding:8px 14px;background:#42190de8;color:#ffd9bc;border-top:2px solid #f88d46}
+@media(max-height:570px){
+ #modal.battery article{padding:9px 14px}
+ #modal.battery #content{margin-top:4px;grid-template-columns:minmax(0,1fr) min(39vw,310px)}
+ #modal.battery aside{gap:7px}
+ #modal.battery :is(h3,#heading){font-size:18px}
+ #modal.battery p,#modal.battery small{font-size:12px}
+ #modal.battery .gunRules{display:none}
+ #modal.battery header button{padding:2px 10px}
+ #salvo span{bottom:10px;text-shadow:0 1px 5px #000}
+}
+@media(max-width:620px) and (orientation:portrait){
+ #modal.battery #content{display:flex;flex-direction:column;align-items:stretch}
+ #modal.battery aside{gap:10px}
+ #modal.battery h3{font-size:20px}
 }

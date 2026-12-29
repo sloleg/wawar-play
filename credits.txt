@@ -74,3 +74,11 @@ Soldier motions: walk and run from Adobe Mixamo (https://www.mixamo.com/), retar
 
 FPV drone: a model by the author of this project, simplified.
 FPV goggles of the drone pilot: a model made with Tripo AI, simplified. Its page and licence are not recorded yet.
+
+Просека. Poly Haven materials, CC0 (https://polyhaven.com/license).
+Diffuse and OpenGL normals, resized and repacked as WebP.
+https://polyhaven.com/a/forrest_ground_03
+https://polyhaven.com/a/dry_mud_field_001
+https://polyhaven.com/a/muddy_tracks
+https://polyhaven.com/a/weathered_planks
+https://polyhaven.com/a/green_metal_rust
