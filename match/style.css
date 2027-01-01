@@ -231,7 +231,9 @@ nav{top:var(--edge);right:var(--edge);gap:6px}
 nav:has(#meters:not([hidden]))~#feed,#hud.piloting nav:has(#meters:not([hidden]))~#air #cancel{margin-top:24px}
 nav button,article header button{width:40px;height:40px;font-size:20px;padding:0;display:grid;place-items:center}
 #feed{top:calc(var(--edge) + 52px);right:var(--edge);font-size:12px;text-align:right}
-#feed div{background:#141312b8;margin:4px 0;padding:6px 10px;border-radius:3px}
+#killFeed div,#salvoFeed{background:#141312b8;margin:4px 0;padding:6px 10px;border-radius:3px}
+#salvoFeed{margin-left:auto;width:max-content;max-width:min(280px,54vw);background:#141312e6;border-right:3px solid var(--gold);line-height:1.55;white-space:pre-line;font-weight:700}
+#salvoFeed b{color:#ffcb70;letter-spacing:.07em;text-transform:uppercase;font-size:.9em}
 #feed span{font-size:10px;opacity:.85;margin:0 8px}
 #notice,#telemetry,#guide,#hint{left:50%;transform:translateX(-50%);padding:9px 14px;border-radius:3px;text-align:center;background:#141312d9;max-width:90%;width:max-content;font-weight:bold;pointer-events:none}
 #notice{bottom:29%;color:var(--gold)}
@@ -378,7 +380,9 @@ dd{color:var(--gold);text-align:right;margin:0}
  #jump{bottom:calc(var(--safe) + 158px)}
  #aim,#up{bottom:calc(var(--safe) + 121px)}
  #crouch,#down{bottom:calc(var(--safe) + 61px)}
- #feed{display:none}
+ #killFeed{display:none}
+ #hud #feed{right:calc(var(--edge) + 104px);top:92px;margin-top:0;font-size:11px}
+ #salvoFeed{max-width:40vw;padding:4px 8px}
 }
 @media(pointer:coarse) and (max-width:820px) and (orientation:landscape){
  #hud{--edge:9px}
@@ -607,49 +611,51 @@ dd{color:var(--gold);text-align:right;margin:0}
 #front .stores i{display:flex;justify-content:center;align-items:center;gap:3px;width:29px;font-size:11px}
 #front .stores small{color:#fff;font-size:10px}
 #front .stores+span{display:block;color:var(--gold);margin-top:3px;font-size:11px}
-#inventory [data-item=use] b{color:var(--gold);font-size:24px;display:block}
+#inventory [data-item=use]{position:absolute;bottom:calc(100% + 15px);left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:10px;width:max-content;max-width:none;min-height:44px;padding:8px 16px;font-size:14px;color:#191812;background:#ffc157;border:1px solid #ffe4a0;box-shadow:0 3px 14px #0008}
+#inventory [data-item=use] kbd{font:bold 14px Inter;padding:3px 6px;background:#1f201e;color:#ffe0a2;border:0}
+#inventory [data-item=use]:active{background:#ffdf92}
 #inventory [data-item=use][hidden]{display:none}
+#hud.riding :is(#inventory button:not([data-item=use]),#jump,#crouch,#reload),#hud.driving #trigger{display:none}
+#hud.riding #inventory [data-item=use]{bottom:0}
 @media(max-width:720px),(max-height:620px){
  #front .stores{gap:1px}
  #front .stores i{width:23px;gap:1px;font-size:10px}
  #front .stores small{font-size:9px}
 }
 
-/* Proseka — plotting table and live shell camera */
-#gunMap{margin-top:12px;width:100%;color:var(--gold);border-color:#e6ac4677;white-space:pre}
-#modal.battery article{width:min(1120px,96vw,calc(112dvh + 200px));max-height:96dvh;padding:clamp(10px,2vw,24px)}
-#modal.battery footer{display:none}
-#modal.battery #content{display:grid;grid-template-columns:minmax(0,1fr) clamp(220px,24vw,280px);align-items:center;gap:clamp(10px,2vw,24px);margin-top:12px}
-#modal.battery aside{display:flex;flex-direction:column;gap:14px}
-#modal.battery h3{margin:0;font:700 24px/1.1 Os,sans-serif;color:#fff4db}
-#modal.battery p{margin:0;line-height:1.45;font-size:14px}
-#gunStatus{color:var(--gold);text-transform:uppercase;letter-spacing:.1em;font-size:12px}
-.gunRules{display:grid;color:#a9b8ba;padding-block:12px;border-block:var(--line);font-size:13px;gap:9px}
-.gunRules span{display:flex;justify-content:space-between}
-.gunRules b{color:#fff3dc}
-#modal.battery small{font-size:13px;line-height:1.45;color:#afbfbe}
-.chart{position:relative;min-width:0}
-#targetMap{display:block;width:100%;touch-action:none;cursor:crosshair;outline:1px solid #fff3}
-.magnify{position:absolute;bottom:8px;right:8px;display:flex;gap:5px}
-.magnify button{font:700 23px/1 Inter;min-width:40px;padding:7px;background:#111e21ea}
+/* Proseka — reconnaissance camera and shell flight */
+#modal.battery{--pad:clamp(12px,2.4vmin,30px);--left:max(env(safe-area-inset-left),34px);--right:max(env(safe-area-inset-right),var(--pad));--bottom:max(env(safe-area-inset-bottom),var(--pad));background:#030b08;backdrop-filter:none;padding:0}
+#modal.battery article{width:100%;height:100%;max-height:none;position:relative;padding:0;background:none;border:none;border-radius:0;touch-action:none}
+#modal.battery :is(footer,#heading){display:none}
+#modal.battery header{position:absolute;z-index:1;right:var(--right);top:max(env(safe-area-inset-top),26px);border:0;padding:0}
+#modal.battery #content{width:100%;height:100%;overflow:hidden;margin:0;padding:0;touch-action:none}
+#targetMap{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#feedAge,.magnify,#orderFire,#markTarget,#aimMark{position:absolute}
+#feedAge{top:max(env(safe-area-inset-top),26px);left:var(--left);color:#ceffdc;font:bold 14px/1.2 monospace;padding:10px 12px;letter-spacing:.04em;text-shadow:0 1px 5px #031409;pointer-events:none}
+#gunStatus{pointer-events:none}
+#feedAge:before{content:'';display:inline-block;width:7px;height:7px;margin:0 9px 1px 0;border-radius:50%;background:#c2ffd0;box-shadow:0 0 7px #93ff99}
+.magnify{top:50%;transform:translateY(-50%);right:var(--right);display:flex;flex-direction:column-reverse;gap:4px}
+#modal.battery button{min-width:44px;min-height:44px;display:grid;place-items:center;padding:0;background:#051b13ce;border:1px solid #bcfbd694;border-radius:5px;color:#dcffe5;font:500 24px/1 monospace}
+#modal.battery button:disabled{opacity:.57}
+#modal.battery :is(#aimMark,#markTarget){display:flex;justify-content:center;gap:10px;left:var(--left);padding:0 14px;color:#ffdb78;border-color:#ffc95799;font:700 14px/1.15 Inter}
+#modal.battery #aimMark{top:calc(max(env(safe-area-inset-top),26px) + 46px)}
+#modal.battery #markTarget{bottom:var(--bottom)}
+#markTarget:before{content:'';flex:none;width:10px;height:10px;transform:rotate(45deg);border:2px solid currentColor}
+#modal.battery #markTarget[aria-pressed=true]{color:#122017;background:#ffdb78}
+#modal.battery #orderFire{bottom:var(--bottom);right:var(--right);padding:0 22px;min-width:145px;font:700 15px/1.1 Inter;letter-spacing:.06em;text-transform:uppercase;background:#d3ffd9;color:#09241a;border-color:#defbe1;box-shadow:0 0 22px #b1ffb438}
+#modal.battery #orderFire:disabled{background:#03150dbf;color:#dcffe5;opacity:1;border-color:#c3ffcf4f;box-shadow:none}
+#modal.battery button:not(:disabled):hover{filter:brightness(1.2)}
+@media(max-width:620px),(max-height:500px){
+ #modal.battery :is(#aimMark,#markTarget,#orderFire){font-size:12px;padding:0 9px;min-width:110px;max-width:min(41vw,138px)}
+ #feedAge{font-size:12px;padding-inline:5px}
+}
 #hud.tracking>:not(#salvo,#incoming){visibility:hidden}
 #salvo{position:absolute;inset:0;border-block:5vh solid #0b0c0d;box-shadow:inset 0 0 15vh #03091460}
 #salvo span,#incoming{left:50%;transform:translateX(-50%);white-space:nowrap;letter-spacing:.09em;font-size:clamp(11px,1.3vw,15px);font-weight:700;text-transform:uppercase}
 #salvo span{bottom:-3.6vh}
+#strikeReport{bottom:max(38px,6vh);left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;white-space:pre-wrap;text-align:center;padding:9px 16px;border-top:2px solid var(--gold);background:#101112e8;color:#ffe1a2;font:700 clamp(12px,1.35vw,16px)/1.5 Inter;box-shadow:0 6px 24px #0005}
 #endTrack{right:var(--edge);top:10px;background:#0b0c0daa}
 #incoming{top:26%;padding:8px 14px;background:#42190de8;color:#ffd9bc;border-top:2px solid #f88d46}
 @media(max-height:570px){
- #modal.battery article{padding:9px 14px}
- #modal.battery #content{margin-top:4px;grid-template-columns:minmax(0,1fr) min(39vw,310px)}
- #modal.battery aside{gap:7px}
- #modal.battery :is(h3,#heading){font-size:18px}
- #modal.battery p,#modal.battery small{font-size:12px}
- #modal.battery .gunRules{display:none}
- #modal.battery header button{padding:2px 10px}
  #salvo span{bottom:10px;text-shadow:0 1px 5px #000}
-}
-@media(max-width:620px) and (orientation:portrait){
- #modal.battery #content{display:flex;flex-direction:column;align-items:stretch}
- #modal.battery aside{gap:10px}
- #modal.battery h3{font-size:20px}
 }
